@@ -316,28 +316,33 @@ img, svg { display: block; vertical-align: middle; }
   .experience { padding-top: 8rem; padding-bottom: 8rem; }
 }
 
-.company-list {
-  display:   flex;
-  flex-wrap: wrap;
+/* Client logos: one flat grey (#737373, same as --muted-foreground),
+   optically balanced heights set per logo via --h. */
+.logo-list {
+  display:     flex;
+  flex-wrap:   wrap;
   align-items: center;
-  column-gap: 1rem;  /* gap-x-4 */
-  row-gap:    0.75rem; /* gap-y-3 */
+  column-gap:  2.75rem;
+  row-gap:     2rem;
+  margin:      0;
+  padding:     0;
+  list-style:  none;
 }
 
-.company-name {
-  font-size:   1.125rem; /* text-lg */
-  font-weight: 300;
-  color:       var(--foreground);
-  letter-spacing: 0.025em; /* tracking-wide */
+.logo-list li { display: flex; align-items: center; }
+
+.logo-list img {
+  display: block;
+  height:  calc(var(--h, 2.5rem) * 0.85);
+  width:   auto;
 }
+
+/* For single-colour raster logos: flatten to the same grey */
+.logo-list .logo-mono { filter: brightness(0) invert(45%); }
 
 @media (min-width: 768px) {
-  .company-name { font-size: 1.25rem; } /* md:text-xl */
-}
-
-.company-sep {
-  margin-left: 1rem; /* ml-4 */
-  color: hsl(0 0% 45% / 0.4); /* text-muted-foreground/40 */
+  .logo-list { column-gap: 4rem; }
+  .logo-list img { height: var(--h, 2.5rem); }
 }
 
 /* ── Contact ────────────────────────────────────────────────── */
