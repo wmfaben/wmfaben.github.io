@@ -41,6 +41,7 @@ body[data-s=play] #hud,body[data-s=over] #hud{display:flex}
 #banner.r{color:var(--red)}#banner.b{color:var(--blue)}#banner.y{color:#ffe46b}
 @keyframes pop{0%{opacity:0;transform:scale(1.6)}12%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
 #music{position:fixed;right:12px;bottom:10px;font-size:9px;color:#d9dcff;opacity:.75;pointer-events:none;text-shadow:0 2px 0 #000}
+#music.wait{font-size:11px;color:#ffe46b;opacity:1;animation:blink 1s steps(2) infinite}
 </style>
 <div id="hud" class="px">
   <div class="p p1">P1 <b id="s1">00</b></div>
@@ -235,6 +236,7 @@ function initAudio(){
   AU.sfx=C.createGain();AU.sfx.gain.value=.9;AU.sfx.connect(AU.master);
   const nb=AU.nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   AU.v=[voice(),voice(),voice()];
+  C.onstatechange=musicLabel;
   setInterval(sched,25);
   playSong(AU.want);
 }
@@ -285,7 +287,9 @@ const SFX={
   tune(notes,step,type){if(!AU.ctx)return;const t=AU.ctx.currentTime;notes.forEach((n,i)=>blip(type||'square',mf(n),mf(n)*.995,step*1.6,.08,AU.sfx,t+i*step))},
   point(){SFX.tune([72,76,79,84],.06)},start(){SFX.tune([60,64,67,72,76,79,84,88],.045)},win(){SFX.tune([67,72,76,79,84,79,84,88,91],.09,'sawtooth')}
 };
-function toggleMusic(){AU.on=!AU.on;if(AU.mus)AU.mus.gain.setTargetAtTime(AU.on?AU.level:0,AU.ctx.currentTime,.05);$('#music').textContent=AU.on?'♪ MUSIC ON · M':'♪ MUSIC OFF · M'}
+function toggleMusic(){AU.on=!AU.on;if(AU.mus)AU.mus.gain.setTargetAtTime(AU.on?AU.level:0,AU.ctx.currentTime,.05);musicLabel()}
+/* browsers keep audio muted until the first click/key press: say so until the context is running */
+function musicLabel(){const live=AU.ctx&&AU.ctx.state==='running',el=$('#music'),wait=AU.on&&!live;el.classList.toggle('wait',wait);el.textContent=!AU.on?'♪ MUSIC OFF · M':wait?'♪ CLICK OR PRESS ANY KEY FOR MUSIC':'♪ MUSIC ON · M'}
 function musicLevel(l){AU.level=l;if(AU.mus&&AU.on)AU.mus.gain.setTargetAtTime(l,AU.ctx.currentTime,.3)}
 
 /* ================= 3D WORLD ================= */
@@ -658,6 +662,7 @@ $('#bHS').onclick=()=>showScores('title');$('#bIniOk').onclick=()=>{ENT.t0=0;com
 $('#credits').addEventListener('click',()=>{if(G.state==='credits')toTitle()});
 
 resetWorld();
+initAudio();musicLabel(); // starts at once where the browser allows autoplay; otherwise waits for the first gesture
 let last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
   if(!(G.state==='play'&&G.paused)){G.time+=dt;step(dt);sync(dt)}
