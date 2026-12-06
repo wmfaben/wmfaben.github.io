@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FABBI GAMES · READY.</title>
+<meta name="description" content="A home-computer-style launcher for small browser games by fabbi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* A 1982 home-computer start screen: light-blue border, blue 40×25 text screen, blinking block cursor.
+   Games are listed as a disk directory; choosing one "types" LOAD and RUN, then raster bars hand over to the game. */
+:root{--bg:#40318d;--fg:#7c70da;--ch:16px;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--fg);display:grid;place-items:center;font-family:'Press Start 2P',ui-monospace,monospace;-webkit-font-smoothing:none;font-smooth:never}
+#stripes,#bars{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#stripes{z-index:0}#bars{z-index:3;display:none}
+#screen{position:relative;z-index:1;width:calc(var(--ch)*40);height:calc(var(--ch)*25);background:var(--bg);color:var(--fg);font-size:calc(var(--ch)*.875);letter-spacing:calc(var(--ch)*.125);line-height:var(--ch);white-space:pre;overflow:hidden;cursor:default;user-select:none}
+.ln{height:var(--ch);display:flex}
+.ln span{display:block;height:var(--ch)}
+.rev{background:var(--fg);color:var(--bg)}
+.g{cursor:pointer}
+.cur{display:inline-block;width:var(--ch);height:var(--ch);vertical-align:top;background:var(--fg);animation:cur .66s steps(1) infinite}
+@keyframes cur{50%{opacity:0}}
+#hint{position:fixed;left:0;right:0;bottom:max(8px,2.2vh);z-index:2;text-align:center;font-size:clamp(8px,1.1vw,11px);line-height:1.8;color:var(--bg);opacity:.9;padding:0 12px}
+#hint kbd{font:inherit;background:var(--bg);color:var(--fg);padding:1px 5px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stripes"></canvas>
+<div id="screen" role="application" aria-label="Game launcher. Use the arrow keys to choose a game and Enter to start it, or click a game." tabindex="0"></div>
+<canvas id="bars"></canvas>
+<p id="hint"><kbd>↑</kbd> <kbd>↓</kbd> choose · <kbd>ENTER</kbd> load &amp; run · or type <kbd>LOAD"NAME",8,1</kbd> then <kbd>RUN</kbd> · <kbd>QUIT</kbd> back to fabbi.se</p>
+<script>
+{
+/* ── Games on the "disk". Add a line here for each new game. blocks = size shown in the listing (max 664 in total). ── */
+const GAMES=[
+  {name:'SUPER DOGFIGHT',file:'dogfight.html',blocks:182},
+];
+const DISK='FABBI GAMES',DISK_ID='26 2A',W=40,H=25,HOME='../../index.html'; // QUIT goes back to fabbi.se
+
+const $=s=>document.querySelector(s),scr=$('#screen');
+const PAL=['#000000','#ffffff','#883932','#67b6bd','#8b3f96','#55a049','#40318d','#bfce72','#8b5429','#574200','#b86962','#505050','#787878','#94e089','#7869c4','#9f9f9f'];
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ── screen model: lines of segments {t, rev, g} ── */
+let lines=[],input='',showCur=true,busy=false,skip=false,sel=0,dirId=0,loaded=null;
+const seg=(t,o={})=>Object.assign({t},o);
+function print(x,o={}){const segs=typeof x==='string'?[seg(x)]:x;let row=[],len=0;
+  for(const s of segs){let t=s.t;while(t.length){const room=W-len;if(room===0){lines.push({segs:row,...o});row=[];len=0;continue}const part=t.slice(0,room);row.push({...s,t:part});len+=part.length;t=t.slice(room)}}
+  lines.push({segs:row,...o});if(lines.length>200)lines=lines.slice(-200);render()}
+function render(){
+  const rows=[...lines];
+  const inRows=[];for(let i=0;i<=input.length;i+=W)inRows.push(input.slice(i,i+W));
+  if(showCur||input){inRows.forEach((t,i)=>rows.push({segs:[seg(t)],cur:showCur&&i===inRows.length-1&&t.length<W}));if(showCur&&input.length&&input.length%W===0)rows.push({segs:[],cur:true})}
+  scr.textContent='';
+  for(const r of rows.slice(-H)){const d=document.createElement('div');d.className='ln';
+    const live=r.g!=null&&r.dir===dirId,hl=live&&r.g===sel&&!busy;if(live){d.classList.add('g');d.dataset.g=r.g}
+    for(const s of r.segs){const sp=document.createElement('span');sp.textContent=s.t;if(s.rev||hl)sp.className='rev';d.appendChild(sp)}
+    if(r.cur){const c=document.createElement('span');c.className='cur';d.appendChild(c)}
+    scr.appendChild(d)}}
+
+/* ── timing: everything is skippable, and instant with reduced motion ── */
+const sleep=ms=>new Promise(r=>setTimeout(r,skip||REDUCED?0:ms));
+async function typeIn(str){for(const ch of str){input+=ch;render();await sleep(rnd(28,60))}await sleep(140)}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+async function enter(){const cmd=input;print(cmd||'');input='';await run(cmd)}
+
+/* ── border raster stripes (loading) and full-screen bars (RUN) ── */
+const sc=$('#stripes'),sx=sc.getContext('2d'),bc=$('#bars'),bx=bc.getContext('2d');let stripeOn=false,barsOn=false;
+function fit(){for(const c of[sc,bc]){c.width=innerWidth;c.height=innerHeight}
+  const ch=Math.max(6,Math.floor(Math.min(innerWidth*.88/W,innerHeight*.8/H)));document.documentElement.style.setProperty('--ch',ch+'px')}
+addEventListener('resize',fit);fit();
+function frame(){
+  if(stripeOn){let y=0;const pair=[PAL[14],PAL[7],PAL[3],PAL[10]];while(y<sc.height){const h=rnd(3,22);sx.fillStyle=pair[(Math.random()*pair.length)|0];sx.fillRect(0,y,sc.width,h);y+=h}}
+  if(barsOn){let y=0;const off=(performance.now()/6)%32;while(y<bc.height){const i=Math.floor((y+off)/8);bx.fillStyle=PAL[[6,14,3,1,3,14,6,0,2,10,7,1,7,10,2,0][i%16]];bx.fillRect(0,y,bc.width,8);y+=8}}
+  if(stripeOn||barsOn)requestAnimationFrame(frame)}
+function stripes(on){if(REDUCED)return;stripeOn=on;if(on)requestAnimationFrame(frame);else sx.clearRect(0,0,sc.width,sc.height)}
+
+/* ── a tiny BASIC prompt ── */
+function findGame(n){if(n==='*')return GAMES[0];if(n.endsWith('*'))return GAMES.find(g=>g.name.startsWith(n.slice(0,-1)));return GAMES.find(g=>g.name===n)}
+function directory(){dirId++;
+  print([seg('0 '),seg(`"${DISK.padEnd(16)}" ${DISK_ID}`,{rev:true})]);
+  GAMES.forEach((g,i)=>print([seg(`${String(g.blocks).padEnd(5)}"${g.name}"`.padEnd(24)+' PRG')],{g:i,dir:dirId}));
+  print(`${Math.max(0,664-GAMES.reduce((a,g)=>a+g.blocks,0))} BLOCKS FREE.`)}
+async function load(name,dev){
+  if(dev!==8){print('');print('PRESS PLAY ON TAPE');await sleep(700);print('OK');print('');}
+  print(`SEARCHING FOR ${name}`);await sleep(dev===8?380:650);
+  const g=name==='$'?'$':findGame(name);
+  if(!g){print('?FILE NOT FOUND  ERROR');return}
+  if(dev!==8)print(`FOUND ${g==='$'?'$':g.name}`);
+  print('LOADING');stripes(true);await sleep(g==='$'?350:900);stripes(false);loaded=g}
+async function launch(g){busy=true;render();barsOn=!REDUCED;if(barsOn){bc.style.display='block';requestAnimationFrame(frame)}
+  await sleep(750);location.href=g.file}
+async function run(raw){
+  const c=raw.trim().toUpperCase();showCur=false;
+  let m;
+  if(!c){showCur=true;render();return}
+  if((m=c.match(/^LOAD\s*(?:"([^"]*)"?)?\s*(?:,\s*(\d+)\s*(?:,\s*\d+\s*)?)?$/))){await load(m[1]||'*',m[2]?+m[2]:1)}
+  else if(c==='LIST'){if(loaded==='$')directory();else if(loaded)print('10 SYS2061')}
+  else if(c==='RUN'){if(loaded&&loaded!=='$'){return launch(loaded)}if(loaded==='$'){print('');print('?SYNTAX  ERROR')}}
+  else if((m=c.match(/^(?:PRINT|\?)\s*"([^"]*)"?$/))){print(m[1])}
+  else if(c==='SYS64738'||c==='SYS 64738'){return boot(true)}
+  else if(c==='QUIT'||c==='EXIT'){print('');print('BYE.');busy=true;await sleep(450);location.href=HOME;return}
+  else{print('');print('?SYNTAX  ERROR')}
+  print('READY.');showCur=true;render()}
+
+/* ── choosing a game: types the commands for you ── */
+async function choose(i){if(busy)return;busy=true;skip=false;sel=i;const g=GAMES[i];
+  input='';await typeIn(`LOAD"${g.name}",8,1`);await enter();
+  if(loaded!==g){busy=false;skip=false;render();return}
+  showCur=true;await sleep(250);await typeIn('RUN');print('RUN');input='';showCur=false;render();launch(g)}
+
+async function boot(again){busy=true;skip=false;lines=[];input='';loaded=null;showCur=false;render();
+  if(again)await sleep(350);
+  print('');print('    **** COMMODORE 64 BASIC V2 ****');print('');print(' 64K RAM SYSTEM  38911 BASIC BYTES FREE');print('');print('READY.');
+  showCur=true;render();await sleep(500);
+  await typeIn('LOAD"$",8');await enter();showCur=true;await sleep(200);await typeIn('LIST');await enter();
+  busy=false;skip=false;render()}
+
+/* ── input ── */
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key;
+  if(busy){if(k.length===1||k==='Enter'||k==='Escape'){skip=true;e.preventDefault()}return}
+  if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();if(!input){sel=(sel+(k==='ArrowUp'?GAMES.length-1:1))%GAMES.length;render()}return}
+  if(k==='Escape'&&!input){e.preventDefault();busy=true;skip=false;typeIn('QUIT').then(enter);return}
+  if(k==='Enter'){e.preventDefault();if(!input&&lines.slice(-(H-1)).some(l=>l.dir===dirId))choose(sel);else{busy=true;enter().finally(()=>{if(!barsOn)busy=false;skip=false;render()})}return}
+  if(k==='Backspace'){e.preventDefault();input=input.slice(0,-1);render();return}
+  if(k.length===1&&input.length<80){e.preventDefault();input+=k.toUpperCase();render()}
+});
+scr.addEventListener('click',e=>{const r=e.target.closest('.g');if(r)choose(+r.dataset.g);scr.focus()});
+scr.addEventListener('mouseover',e=>{const r=e.target.closest('.g');if(r&&!busy&&+r.dataset.g!==sel){sel=+r.dataset.g;render()}});
+/* coming back with the browser's Back button: show the directory again instead of the frozen hand-over */
+addEventListener('pageshow',e=>{if(e.persisted){barsOn=false;bc.style.display='none';stripes(false);busy=false;skip=true;boot()}});
+
+document.fonts.ready.then(()=>{fit();boot()});
+}
+</script>
+</body>
+</html>

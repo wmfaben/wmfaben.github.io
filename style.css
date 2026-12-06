@@ -132,6 +132,25 @@ img, svg { display: block; vertical-align: middle; }
 }
 .nav-links a:hover { color: var(--foreground); }
 
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .nav-right { gap: 2.5rem; } /* same rhythm as .nav-links */
+}
+
+/* Small gamepad icon linking to the games launcher */
+.nav-games {
+  display: flex;
+  color: var(--muted-foreground);
+  transition: color 0.3s;
+}
+.nav-games:hover,
+.nav-games:focus-visible { color: var(--foreground); }
+
 /* Mobile contact link (only on small screens) */
 .nav-contact-mobile {
   display: block;

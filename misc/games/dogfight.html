@@ -93,7 +93,7 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
     <button class="btn" id="bCred">CREDITS</button>
   </div>
   <p class="px blink" style="font-size:11px;margin:18px 0 0">PRESS 1 OR 2 TO START</p>
-  <p class="foot"><kbd>H</kbd> high scores · <kbd>C</kbd> credits · <kbd>M</kbd> music · <kbd>ESC</kbd> pause</p>
+  <p class="foot"><kbd>H</kbd> high scores · <kbd>C</kbd> credits · <kbd>M</kbd> music · <kbd>ESC</kbd> pause · <kbd>Q</kbd> exit</p>
   <p class="touch">This is a keyboard game for two players at one computer.</p>
 </section>
 
@@ -648,7 +648,7 @@ addEventListener('keydown',e=>{
   if(s==='entry'){if(e.metaKey||e.ctrlKey||e.altKey||k==='Tab')return;e.preventDefault();entryKey(k);return}
   if(k==='KeyM'){toggleMusic();return}
   const pick=k==='Digit1'||k==='Numpad1'?1:k==='Digit2'||k==='Numpad2'?2:0;
-  if(s==='title'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='KeyH')showScores('title')}
+  if(s==='title'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='KeyH')showScores('title');else if(k==='KeyQ')location.href='index.html'}
   else if(s==='play'){if(k==='Escape'||k==='KeyP')togglePause();else if(k==='KeyQ'&&G.paused)toTitle()}
   else if(s==='over'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='Escape')toTitle()}
   else if(s==='scores'){if(G.hsFrom==='game'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='Escape')toTitle()}else if(pick)startGame(pick);else toTitle()}
