@@ -44,11 +44,12 @@ body[data-s=play] #hud,body[data-s=over] #hud{display:flex}
 #music.wait{font-size:11px;color:#ffe46b;opacity:1;animation:blink 1s steps(2) infinite}
 </style>
 <div id="hud" class="px">
-  <div class="p p1">P1 <b id="s1">00</b></div>
+  <div class="p p1"><span id="n1">P1</span> <b id="s1">00</b></div>
   <div class="mid" id="mid">FIRST TO 10</div>
   <div class="p p2"><b id="s2">00</b> <span id="n2">P2</span></div>
 </div>
 <div id="banner" class="px"></div>
+<div id="netind" class="px" aria-live="polite"></div>
 <div id="music" class="px">♪ MUSIC ON · M</div>
 
 <style>
@@ -88,11 +89,13 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
   <p class="rules">Playing alone? Choose 1 player and fly red against the computer. The arrow keys and Enter work for you too. Shoot your rival down to score. Fly into the ground and your rival scores. Collide in mid-air and nobody scores. Climb too steeply and you stall. Clouds hide you, so use them for ambushes.</p>
   <div class="btns">
     <button class="btn go" id="b1P">1 PLAYER</button>
-    <button class="btn go" id="b2P">2 PLAYERS</button>
+    <button class="btn go" id="b2P">LOCAL 2P</button>
+    <button class="btn go" id="bHost">HOST ONLINE</button>
+    <button class="btn go" id="bJoinO">JOIN ONLINE</button>
     <button class="btn" id="bHS">HIGH SCORES</button>
     <button class="btn" id="bCred">CREDITS</button>
   </div>
-  <p class="px blink" style="font-size:11px;margin:18px 0 0">PRESS 1 OR 2 TO START</p>
+  <p class="px blink" style="font-size:11px;margin:18px 0 0">PRESS 1–4 TO START</p>
   <p class="foot"><kbd>H</kbd> high scores · <kbd>C</kbd> credits · <kbd>M</kbd> music · <kbd>ESC</kbd> pause · <kbd>Q</kbd> exit</p>
   <p class="touch">This is a keyboard game for two players at one computer.</p>
 </section>
@@ -124,7 +127,8 @@ body[data-s=entry] #entry,body[data-s=scores] #scores{display:flex}
   <p class="px" id="finalS">10 – 0</p>
   <dl class="brk" id="brkO"></dl>
   <div class="btns"><button class="btn go" id="bAgain">REMATCH</button><button class="btn" id="bOverCred">CREDITS</button><button class="btn" id="bOverTitle">TITLE</button></div>
-  <p class="foot"><kbd>SPACE</kbd> rematch · <kbd>1</kbd> <kbd>2</kbd> players · <kbd>C</kbd> credits · <kbd>ESC</kbd> title</p>
+  <p class="px" id="overNet"></p>
+  <p class="foot" id="overFoot"><kbd>SPACE</kbd> rematch · <kbd>1</kbd> <kbd>2</kbd> players · <kbd>C</kbd> credits · <kbd>ESC</kbd> title</p>
 </div></section>
 
 <style>
@@ -185,8 +189,61 @@ body[data-s=credits] .roll{animation:roll 46s linear forwards}
   </div>
   <p class="hint px blink">PRESS ANY KEY</p>
 </section>
+<style>
+/* online: lobby, leave-match and connection-lost overlays, ping indicator */
+body[data-s=lobby] #lobby{display:flex}
+#lobby{background:rgba(8,8,30,.55)}
+#lobby .box{min-width:min(460px,100%)}
+.code{font-size:clamp(28px,6vw,46px);letter-spacing:.18em;color:#ffe46b;margin:6px 0 18px!important;text-shadow:0 4px 0 #000}
+#codeIn{display:block;width:7.2em;margin:6px auto 18px;padding:10px 0 8px .18em;text-align:center;background:#0008;border:0;border-bottom:4px solid #ffe46b;color:#ffe46b;font-size:clamp(24px,5vw,38px);letter-spacing:.18em;text-transform:uppercase;outline:none}
+#codeIn:disabled{opacity:.6}
+.lnk{font-size:13px;color:#9cc4ff;word-break:break-all;margin:12px 0 6px!important}
+.lbst{font-size:10px;min-height:1.4em;line-height:1.6;color:#d7ffd9;margin:14px 0 10px!important}
+.lbst.r{color:var(--red)}.lbst.g{color:#7fdc8a}
+.you{font-size:14px;color:#dfe2ff}
+#overNet{font-size:10px;color:#ffe46b;min-height:1em;margin:16px 0 0!important}
+#overNet:empty{display:none}
+#leave,#netlost{z-index:20}
+#leave{background:rgba(8,8,30,.25)}
+#netlost{background:rgba(8,8,30,.6)}
+body.leaving #leave,body.netlost #netlost{display:flex}
+body.netlost #leave{display:none}
+#netind{position:fixed;top:clamp(48px,7vw,64px);left:0;right:0;text-align:center;font-size:9px;color:#cfd3ff;text-shadow:0 2px 0 #000;pointer-events:none;display:none;z-index:6;line-height:1.8}
+#netind .away{font-size:clamp(11px,1.6vw,15px);color:#ffe46b;margin-top:6px;animation:blink 1s steps(2) infinite}
+</style>
+<section id="lobby" class="screen"><div class="box">
+  <h2 class="px" id="lbT">HOST ONLINE</h2>
+  <div id="lbHost">
+    <p>Give your friend this code</p>
+    <p class="px code" id="roomcode">·····</p>
+    <div class="btns"><button class="btn" id="bCopy">COPY LINK</button></div>
+    <p class="lnk" id="lbLink"></p>
+  </div>
+  <div id="lbJoin">
+    <p>Type the code from your friend</p>
+    <input id="codeIn" class="px" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+    <div class="btns"><button class="btn go" id="bJoin">JOIN</button></div>
+  </div>
+  <p class="px lbst" id="lbSt" role="status"></p>
+  <p class="you" id="lbYou"></p>
+  <p class="foot" id="lbFoot"><kbd>ESC</kbd> back</p>
+</div></section>
+<section id="leave" class="screen"><div class="box">
+  <h2 class="px">LEAVE MATCH?</h2>
+  <p>The match keeps running while you decide.</p>
+  <div class="btns"><button class="btn go" id="bLeaveY">LEAVE</button><button class="btn" id="bLeaveN">STAY</button></div>
+  <p class="foot"><kbd>Y</kbd> / <kbd>ENTER</kbd> leave · <kbd>ESC</kbd> stay</p>
+</div></section>
+<section id="netlost" class="screen"><div class="box">
+  <h2 class="px" style="color:var(--red)">CONNECTION LOST</h2>
+  <p id="nlMsg"></p>
+  <div class="btns"><button class="btn go" id="bNlMenu">BACK TO MENU</button></div>
+  <p class="foot"><kbd>ENTER</kbd> / <kbd>ESC</kbd> menu</p>
+</div></section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="dogfight-netcode.js"></script>
+<script src="dogfight-net.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -195,6 +252,7 @@ const angN=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const rnd=(a,b)=>a+Math.random()*(b-a);
 
 /* ================= AUDIO: SID-style 3-voice synth ================= */
+const QS=new URLSearchParams(location.search);
 const AU={ctx:null,on:true,want:'title',level:.9};
 const NOTE={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 function midi(n){const m=n.match(/^([A-G])([#b]?)(-?\d)$/);return 12*(+m[3]+1)+NOTE[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0)}
@@ -226,6 +284,7 @@ function compile(S){
 for(const k in SONGS){SONGS[k].steps=compile(SONGS[k]);SONGS[k].sd=60/SONGS[k].bpm/4}
 
 function initAudio(){
+  if(QS.has('lbhost'))return;
   if(AU.ctx){if(AU.ctx.state!=='running')AU.ctx.resume();return}
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const C=AU.ctx=new AC();
@@ -527,7 +586,7 @@ function spawn(p){p.x=(p.id?1:-1)*halfW*.62;p.y=p.id?34:29;p.a=p.id?Math.PI:0;p.
 function snapPrev(p){p.ox=p.x;p.oy=p.y;p.oa=p.a;p.oroll=p.roll;p.obank=p.bank}
 function banner(t,cls){const b=$('#banner');b.className='px';void b.offsetWidth;b.textContent=t;b.className='px show '+(cls||'')}
 const pad6=n=>String(n).padStart(6,'0');
-function hud(){$('#s1').textContent=String(G.score[0]).padStart(2,'0');$('#s2').textContent=String(G.score[1]).padStart(2,'0');const m=$('#mid');m.classList.toggle('live',G.players===1);m.textContent=G.players===1?`SCORE ${pad6(G.pts)}`:'FIRST TO 10'}
+function hud(){const on=NET.role&&!NET.lb;$('#n1').textContent=on&&NET.role==='host'?'YOU':'P1';$('#n2').textContent=on&&NET.role==='guest'?'YOU':G.players===1?'CPU':'P2';$('#s1').textContent=String(G.score[0]).padStart(2,'0');$('#s2').textContent=String(G.score[1]).padStart(2,'0');const m=$('#mid');m.classList.toggle('live',G.players===1);m.textContent=G.players===1?`SCORE ${pad6(G.pts)}`:'FIRST TO 10'}
 const scoring=()=>G.state==='play'&&G.winner<0;
 /* 1-player live score: 1000 per point won; a kill (not a CPU crash) adds a streak bonus
    (+250 per earlier point in an unbroken run, max +1000) and a quick-kill bonus (up to +600, fading over 15 s since the last point). */
@@ -548,10 +607,10 @@ function award(id,kind,x,y){if(!scoring())return;G.score[id]++;const ls=liveScor
 function kill(p,big){p.state='dead';p.rt=2.3;ev('kill',{id:p.id,x:p.x,y:Math.max(p.y,1),big,ground:p.y<2})}
 function fire(p){const i=BU.findIndex(b=>!b.alive);if(i<0)return;const b=BU[i];p.cool=.075;p.gun=(p.gun||0)^1;if(p.id===0&&scoring())G.shots++;
   const a=p.a+srnd(-.022,.022),c=Math.cos(p.a),s=Math.sin(p.a),off=p.gun?.22:-.22,sp=p.v+80;
-  Object.assign(b,{alive:true,o:p.id,x:p.x+c*3.2-s*off,y:p.y+s*3.2+c*off,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:srnd(.5,.62),ang:a});
-  b.ox=b.x;b.oy=b.y;ev('shot',{id:p.id,b:i,x:b.x,y:b.y,a,v:p.v,pa:p.a})}
-function hitPlane(t,s){t.state='fall';t.vx=Math.cos(t.a)*t.v*.8;t.vy=Math.sin(t.a)*t.v*.5+3;t.spin=(Math.cos(t.a)>=0?1:-1)*1.7;
-  if(s.id===0&&scoring())G.hits++;ev('hit',{id:t.id,x:t.x,y:t.y});award(s.id,'shot',t.x,t.y)}
+  Object.assign(b,{alive:true,o:p.id,x:p.x+c*3.2-s*off,y:p.y+s*3.2+c*off,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:srnd(.5,.62),ang:a,t0:G.tick-G.tick0});
+  b.ox=b.x;b.oy=b.y;ev('shot',{id:p.id,b:i,x:b.x,y:b.y,a,v:p.v,pa:p.a,sp,life:b.life})}
+function hitPlane(t,s,bl){t.state='fall';t.vx=Math.cos(t.a)*t.v*.8;t.vy=Math.sin(t.a)*t.v*.5+3;t.spin=(Math.cos(t.a)>=0?1:-1)*1.7;
+  if(s.id===0&&scoring())G.hits++;ev('hit',{id:t.id,x:t.x,y:t.y,b:bl?BU.indexOf(bl):-1,bt:bl?bl.t0:0});award(s.id,'shot',t.x,t.y)}
 
 /* ── effects layer: reacts to events (locally now; later also to events received from an online host) ── */
 function onEvent(e){switch(e.t){
@@ -609,19 +668,20 @@ function upPlane(p,inp,dt){
 }
 /* ── input stage: one {l,r,u,d,f} per plane per tick, from keyboard, AI (or, later, the network) ── */
 function gatherInputs(){const demo=G.state!=='play';
+  if(NET.role==='host'&&!demo)return[NET.lb?ai(P[0],P[1],AI_CPU):human1(0),performance.now()-NET.remoteT>250?{}:NET.remote]; // no input for 250 ms (tab hidden, packets lost): let go of the keys
   return P.map(p=>demo?ai(p,P[1-p.id]):cpu(p.id)?ai(p,P[0],AI_CPU):human(p.id))}
 /* ── one fixed simulation tick ── */
 const TICK=1/60;
 function tick(){const inputs=TEST.script?TEST.script(G.tick,P):gatherInputs();
   for(const p of P)snapPrev(p);for(const b of BU)if(b.alive){b.ox=b.x;b.oy=b.y}
   G.time+=TICK;G.tick++;step(TICK,inputs);
-  const evs=EV.splice(0);for(const e of evs)onEvent(e);planeFx(TICK);upParticles(TICK);upDebris(TICK);upBurns(TICK);
+  const evs=EV.splice(0);for(const e of evs)onEvent(e);if(NET.role==='host')hostTick(evs);planeFx(TICK);upParticles(TICK);upDebris(TICK);upBurns(TICK);
   if(TEST.onTick)TEST.onTick(G.tick,evs)}
 function step(dt,inputs){
   P.forEach(p=>upPlane(p,inputs[p.id],dt));
   for(const b of BU){if(!b.alive)continue;b.life-=dt;b.x=wrapX(b.x+b.vx*dt);b.y+=b.vy*dt;
     if(b.y<.3){ev('dust',{x:b.x});b.life=0}
-    const t=P[1-b.o];if(b.life>0&&t.state==='fly'&&t.inv<=0&&(Math.hypot(wdx(t.x-b.x),t.y-b.y)<2.1||Math.hypot(wdx(t.x-b.x+b.vx*dt*.5),t.y-b.y+b.vy*dt*.5)<2.1)){b.life=0;hitPlane(t,P[b.o])}
+    const t=P[1-b.o];if(b.life>0&&t.state==='fly'&&t.inv<=0&&(Math.hypot(wdx(t.x-b.x),t.y-b.y)<2.1||Math.hypot(wdx(t.x-b.x+b.vx*dt*.5),t.y-b.y+b.vy*dt*.5)<2.1)){b.life=0;hitPlane(t,P[b.o],b)}
     if(b.life<=0)b.alive=false}
   const[a,b]=P;
   if(a.state==='fly'&&b.state==='fly'&&a.inv<=0&&b.inv<=0&&Math.hypot(wdx(a.x-b.x),a.y-b.y)<3.2){kill(a,true);kill(b,true);if(scoring()){ev('collide');G.streak=0}}
@@ -644,14 +704,17 @@ function sync(dt,k=1){const rt=G.time-(1-k)*TICK; // k: how far we are between t
 /* ================= SCREENS ================= */
 function setState(s){G.state=s;document.body.dataset.s=s;document.body.classList.toggle('paused',false);G.paused=false}
 function resetWorld(){BU.forEach(b=>{b.alive=false;b.m.visible=false});P.forEach(spawn);burns.length=0}
-function toTitle(){G.idle=0;lockField(false);newMatch((Math.random()*2**31)|0);setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
+function toTitle(){G.idle=0;G.frozen=false;document.body.classList.remove('leaving','netlost');lockField(false);newMatch((Math.random()*2**31)|0);setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
 /* a new match: seed the logic's random numbers and the clouds, restart the match clock */
 function newMatch(seed){G.seed=seed;SR=prng(seed);G.tick0=G.tick;seedClouds(seed)}
 function startGame(n){if(n===1||n===2)G.players=n;lockField(true);newMatch((Math.random()*2**31)|0);$('#n2').textContent=G.players===1?'CPU':'P2';initAudio();setState('play');G.score=[0,0];G.shots=G.hits=0;G.matchT=0;G.pts=0;G.streak=0;G.lastPt=0;G.winner=-1;hud();resetWorld();P.forEach(p=>p.inv=2.2);playSong('battle');musicLevel(.55);SFX.start();banner('GET READY','y');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
 function showOver(){const w=G.winner;G.winner=-1;P.forEach(p=>{if(p.state==='dead')spawn(p)});playSong('credits');musicLevel(.85);SFX.win();
   const f=G.players===1?finalScore(w):null;
   if(f&&hsQualifies(f.total)){showEntry(f);return}
-  setState('over');$('#winT').textContent=`${NAME(w)} WINS`;$('#winT').style.color=COL[w].hex;$('#finalS').textContent=`${G.score[0]} – ${G.score[1]}`;$('#brkO').innerHTML=f?brk(f):''}
+  setState('over');$('#winT').textContent=`${NAME(w)} WINS`;$('#winT').style.color=COL[w].hex;$('#finalS').textContent=`${G.score[0]} – ${G.score[1]}`;$('#brkO').innerHTML=f?brk(f):'';overUI()}
+/* the over screen online: rematch needs both players, TITLE becomes LEAVE */
+function overUI(){const on=!!NET.role;$('#bOverCred').hidden=on;$('#bOverTitle').textContent=on?'LEAVE':'TITLE';
+  $('#overFoot').innerHTML=on?'<kbd>SPACE</kbd> rematch · <kbd>ESC</kbd> leave':'<kbd>SPACE</kbd> rematch · <kbd>1</kbd> <kbd>2</kbd> players · <kbd>C</kbd> credits · <kbd>ESC</kbd> title';overNet()}
 
 /* ================= HIGH SCORES (1-player only) =================
    Points: 1000 per point won, plus accuracy bonus; a win adds victory, margin and speed bonuses. */
@@ -695,27 +758,170 @@ addEventListener('keydown',e=>{
   KEYS.add(e.code);initAudio();if(e.repeat)return;const k=e.code,s=G.state;
   G.idle=0;
   if(s==='entry'){if(e.metaKey||e.ctrlKey||e.altKey||k==='Tab')return;e.preventDefault();entryKey(k);return}
+  if(s==='lobby'){lobbyKey(k);return}                       // letters are typed into the code field, not shortcuts
+  const ok=k==='Enter'||k==='NumpadEnter';
+  if(document.body.classList.contains('netlost')){if(ok||k==='Escape'||k==='Space')toTitle();return}
+  if(document.body.classList.contains('leaving')){if(ok||k==='KeyY')netLeave();else if(k==='Escape')document.body.classList.remove('leaving');return}
   if(k==='KeyM'){toggleMusic();return}
+  if(k==='KeyN'){if(NET.dbg)NET.dbg.toggle();return}
+  if(NET.role){                                              // online: no pause; Esc asks before leaving
+    if(s==='play'||s==='over'){if(k==='Escape'||k==='KeyQ'||k==='KeyP')document.body.classList.add('leaving');else if(s==='over'&&(ok||k==='Space'))netRematch()}
+    return}
   const pick=k==='Digit1'||k==='Numpad1'?1:k==='Digit2'||k==='Numpad2'?2:0;
-  if(s==='title'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='KeyH')showScores('title');else if(k==='KeyQ')location.href='index.html'}
+  if(s==='title'){if(pick)startGame(pick);else if(k==='Digit3'||k==='Numpad3')lobby('host');else if(k==='Digit4'||k==='Numpad4'){e.preventDefault();lobby('join')}else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='KeyH')showScores('title');else if(k==='KeyQ')location.href='index.html'}
   else if(s==='play'){if(k==='Escape'||k==='KeyP')togglePause();else if(k==='KeyQ'&&G.paused)toTitle()}
   else if(s==='over'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='KeyC')toCredits();else if(k==='Escape')toTitle()}
   else if(s==='scores'){if(G.hsFrom==='game'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='Escape')toTitle()}else if(pick)startGame(pick);else toTitle()}
   else if(s==='credits')toTitle();
 });
 addEventListener('keyup',e=>KEYS.delete(e.code));
-addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused&&!TEST.on)togglePause()});
+addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused&&!TEST.on&&!NET.role)togglePause()});
 addEventListener('pointerdown',()=>{G.idle=0;initAudio()});
-$('#b1P').onclick=()=>startGame(1);$('#b2P').onclick=()=>startGame(2);$('#bCred').onclick=toCredits;$('#bAgain').onclick=()=>startGame();$('#bOverCred').onclick=toCredits;$('#bOverTitle').onclick=toTitle;
+$('#b1P').onclick=()=>startGame(1);$('#b2P').onclick=()=>startGame(2);$('#bCred').onclick=toCredits;$('#bAgain').onclick=()=>NET.role?netRematch():startGame();$('#bOverCred').onclick=toCredits;$('#bOverTitle').onclick=()=>NET.role?netLeave():toTitle();
 $('#bHS').onclick=()=>showScores('title');$('#bIniOk').onclick=()=>{ENT.t0=0;commitEntry()};$('#bHsAgain').onclick=()=>startGame();$('#bHsTitle').onclick=toTitle;
 $('#credits').addEventListener('click',()=>{if(G.state==='credits')toTitle()});
+$('#bHost').onclick=()=>lobby('host');$('#bJoinO').onclick=()=>lobby('join');$('#bJoin').onclick=()=>tryJoin();
+$('#bLeaveY').onclick=()=>netLeave();$('#bLeaveN').onclick=()=>document.body.classList.remove('leaving');$('#bNlMenu').onclick=toTitle;
+$('#bCopy').onclick=()=>{const done=()=>lbStatus('LINK COPIED · WAITING FOR PLAYER 2…','blink');
+  if(navigator.clipboard)navigator.clipboard.writeText(LB.link).then(done,()=>getSelection().selectAllChildren($('#lbLink')));else getSelection().selectAllChildren($('#lbLink'))};
 
+/* ================= ONLINE: host / guest glue (codecs, buffer, simulator in dogfight-netcode.js) =================
+   Host: runs the game, applies the guest's input to plane 2, sends snapshots (unreliable, every 2nd tick = 30 Hz)
+         and events (reliable). Guest: sends input every tick, renders INTERP_MS behind the host from snapshots,
+         flies bullets itself from their spawn records and plays events when render time reaches them. */
+const SNAP_EVERY=2,INTERP_MS=100;
+const NET_EVENTS=new Set(['hit','kill','crash','score','win','collide','over']);
+const NET={role:null,lb:false,sim:null,match:0,seq:0,shots:[],remote:{},rseq:null,inSeq:0,inAcc:0,buf:null,evq:[],gb:new Map(),
+  ping:null,pingT:0,inRate:{n:0,t:0,v:0},dbg:null,session:null,remoteT:0,ready:[false,false],peerAway:false};
+function netInit(link,role){NET.role=role;NET.sim=new NetCode.NetSim((ch,d)=>link.send(ch,d),NetCode.params);NET.dbg=NetCode.debugPanel();
+  link.onmessage=(ch,d)=>{if(ch==='r'&&d.t==='away'){NET.peerAway=!!d.on;return}role==='host'?hostRecv(ch,d):guestRecv(ch,d)}}
+const netSend=(ch,d)=>NET.sim&&NET.sim.send(ch,d);
+const matchTick=()=>G.tick-G.tick0;
+/* host */
+function hostStart(){NET.match=(NET.match+1)&255;NET.shots=[];NET.rseq=null;NET.remote={};NET.ready=[false,false];document.body.classList.remove('leaving');startGame(2);if(!NET.lb)banner('YOU FLY RED','r');
+  netSend('r',{t:'start',m:NET.match,seed:G.seed,hw:halfW,top:TOP})}
+function hostRecv(ch,d){
+  if(ch==='u'){const m=NetCode.decodeInput(d);if(m&&(NET.rseq===null||NetCode.seqNewer(m.seq,NET.rseq))){NET.rseq=m.seq;NET.remote=m.inp;NET.remoteT=performance.now();NET.inRate.n++}return}
+  if(d.t==='hello'){if(G.state!=='play')hostStart()}
+  else if(d.t==='rematch'){if(G.state==='over'){NET.ready[1]=true;overNet();hostReadyCheck()}}
+  else if(d.t==='ping')netSend('r',{t:'pong',c:d.c})}
+/* rematch: both players press REMATCH, then the host starts the next match (the loopback host is always ready) */
+function hostReadyCheck(){if(NET.lb)NET.ready[0]=true;if(NET.ready[0]&&NET.ready[1])hostStart()}
+function netRematch(){if(G.state!=='over')return;const me=NET.role==='host'?0:1;if(NET.ready[me])return;NET.ready[me]=true;overNet();
+  if(me===0){netSend('r',{t:'ready',id:0});hostReadyCheck()}else netSend('r',{t:'rematch'})}
+function overNet(){const el=$('#overNet');if(!el)return;if(!NET.role||G.state!=='over'){el.textContent='';return}const me=NET.role==='host'?0:1;
+  el.textContent=NET.ready[me]?'WAITING FOR THE OTHER PLAYER…':NET.ready[1-me]?'THE OTHER PLAYER WANTS A REMATCH!':''}
+function hostTick(evs){if(G.state!=='play'&&G.state!=='over')return;const mt=matchTick();
+  for(const e of evs){if(e.t==='shot')NET.shots.push({slot:e.b,owner:e.id,tick:mt,x:e.x,y:e.y,a:e.a,sp:e.sp,life:e.life});
+    else if(NET_EVENTS.has(e.t))netSend('r',Object.assign({},e,{m:NET.match,tick:mt}))}
+  NET.shots=NET.shots.filter(b=>mt-b.tick<=15);
+  if(mt%SNAP_EVERY===0)netSend('u',NetCode.encodeSnap({match:NET.match,seq:NET.seq++,tick:mt,shots:NET.shots,
+    planes:P.map(p=>({x:p.x,y:p.y,a:p.a,v:p.v,state:p.state,inv:p.inv>0,thr:p.thr,turn:p.turn,roll:p.roll,bank:p.bank}))}))}
+/* guest */
+function guestStart(m){NET.match=m.m;NET.buf=new NetCode.SnapBuffer({delayMs:INTERP_MS,tickMs:TICK*1000,every:SNAP_EVERY});NET.evq=[];NET.gb.clear();
+  G.players=2;$('#n2').textContent='P2';fieldLocked=false;halfW=m.hw;TOP=m.top;fieldLocked=true;resize();newMatch(m.seed);G.tick0=0;G.tick=0;
+  BU.forEach(b=>b.alive=false);NET.ready=[false,false];document.body.classList.remove('leaving');setState('play');G.score=[0,0];G.winner=-1;hud();initAudio();playSong('battle');musicLevel(.55);SFX.start();
+  banner(NET.lb?'GET READY':'YOU FLY BLUE',NET.lb?'y':'b');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
+function guestRecv(ch,d){
+  if(ch==='u'){const s=NetCode.decodeSnap(d);if(!s||!NET.buf||s.match!==NET.match)return;NET.buf.push(s,performance.now());
+    for(const r of s.shots){const key=r.slot+':'+r.tick;if(!NET.gb.has(key))NET.gb.set(key,Object.assign(r,{vx:Math.cos(r.a)*r.sp,vy:Math.sin(r.a)*r.sp,shown:false,dead:false}))}return}
+  if(d.t==='start')guestStart(d);else if(d.t==='pong')NET.ping=performance.now()-d.c;else if(d.t==='ready'){NET.ready[d.id]=true;overNet()}
+  else if(NET_EVENTS.has(d.t)&&d.m===NET.match)NET.evq.push(d)}
+function guestFrame(now,dt){G.time+=dt;
+  // our input, every tick
+  NET.inAcc=Math.min(NET.inAcc+dt,.1);while(NET.inAcc>=TICK){NET.inAcc-=TICK;netSend('u',NetCode.encodeInput(NET.inSeq++,G.state==='play'?human1(0):{}))}
+  if(now-NET.pingT>1000){NET.pingT=now;netSend('r',{t:'ping',c:now})}
+  const buf=NET.buf,rt=buf&&buf.renderTick(now),sm=rt!=null&&buf.sample(rt);
+  if(sm){const{a,b,k}=sm;G.tick=Math.max(0,rt);
+    P.forEach((p,i)=>{const A=a.planes[i],B=b.planes[i],j=(A.state==='dead'&&B.state!=='dead')||Math.abs(wdx(B.x-A.x))>20?1:k; // no smoothing across a respawn
+      p.x=wrapX(A.x+wdx(B.x-A.x)*j);p.y=A.y+(B.y-A.y)*j;p.a=lerpA(A.a,B.a,j);p.roll=lerpA(A.roll,B.roll,j);p.bank=A.bank+(B.bank-A.bank)*j;p.v=A.v+(B.v-A.v)*j;
+      const S=j<1?A:B;p.state=S.state;p.inv=S.inv?1:0;p.thr=S.thr;p.turn=S.turn;snapPrev(p)});
+    // events, when render time reaches them
+    while(NET.evq.length&&NET.evq[0].tick<=rt){const e=NET.evq.shift();
+      if(e.t==='hit'){const g=NET.gb.get(e.b+':'+e.bt);if(g)g.dead=true}
+      if(e.t==='win')G.winner=e.id;onEvent(e)}
+    // bullets: flown locally from their spawn record
+    for(const b of BU)b.alive=false;
+    for(const[key,g]of NET.gb){const age=rt-g.tick;if(age>90){NET.gb.delete(key);continue}if(age<0||g.dead)continue;
+      if(!g.shown){g.shown=true;onEvent({t:'shot',x:g.x,y:g.y,a:g.a,v:g.sp-80,pa:g.a})}
+      const t=age*TICK,y=g.y+g.vy*t,x=wrapX(g.x+g.vx*t);
+      if(t>g.life){g.dead=true;continue}if(y<.3){g.dead=true;onEvent({t:'dust',x});continue}
+      const B=BU[g.slot];B.alive=true;B.x=B.ox=x;B.y=B.oy=y;B.ang=g.a}}
+  planeFx(dt);upParticles(dt);upDebris(dt);upBurns(dt)}
+/* debug panel: N toggles */
+function netDebug(now){if(!NET.dbg||!NET.dbg.on)return;const sim=NET.sim,L=[`${NET.lb?'LOOPBACK':'ONLINE'} · ${NET.role.toUpperCase()} · match ${NET.match}`,
+  `simulated: +${sim.lat} ms ±${sim.jitter} · loss ${sim.loss}%  (each direction)`];
+  if(NET.role==='guest'){const rt=NET.buf&&NET.buf.renderTick(now),st=NET.buf?NET.buf.stats(now,rt):null;
+    L.push(`ping ${NET.ping==null?'–':Math.round(NET.ping)+' ms'}`);
+    if(st)L.push(`snapshots ${st.rate.toFixed(1)}/s · lost ${(st.loss*100).toFixed(1)}%`,`delay ${Math.round(st.delayMs)} ms (min ${INTERP_MS}) · buffer ${Math.round(st.bufferMs)} ms ahead · extrapolated frames ${st.starved}`,`render tick ${rt==null?'–':rt.toFixed(1)} · bullets ${[...NET.gb.values()].filter(g=>!g.dead).length}`)}
+  else{const r=NET.inRate;if(now-r.t>1000){r.v=r.n*1000/(now-r.t||1);r.n=0;r.t=now}L.push(`guest inputs ${r.v.toFixed(1)}/s · match tick ${matchTick()}`)}
+  NET.dbg.set(L)}
+/* ?loopback: this page is the guest; a small iframe runs the host. Add &lat=…&jitter=…&loss=… to simulate a network. */
+if(QS.has('lbhost')){NET.lb=true;$('#music').style.display='none';netInit(NetCode.loopbackLink(parent),'host')}
+if(QS.has('loopback')){const q=new URLSearchParams(QS);q.delete('loopback');q.set('lbhost','1');
+  const f=document.createElement('iframe');f.src=location.pathname.split('/').pop()+'?'+q;f.title='Host view';
+  f.style.cssText='position:fixed;left:12px;bottom:12px;width:320px;height:180px;border:2px solid #3c6;z-index:25;pointer-events:none;background:#000';
+  const lab=document.createElement('div');lab.textContent='HOST VIEW (the truth)';lab.className='px';lab.style.cssText='position:fixed;left:14px;bottom:196px;z-index:25;font-size:9px;color:#d7ffd9;text-shadow:0 2px 0 #000';
+  document.body.append(f,lab);
+  window.SDF_NET={planes:()=>P.map(p=>({x:p.x,y:p.y,state:p.state})),hw:()=>halfW,state:()=>G.state,score:()=>G.score.slice()}; // read-only hook for automated checks
+  f.addEventListener('load',()=>{NET.lb=true;netInit(NetCode.loopbackLink(f.contentWindow),'guest');NET.dbg.toggle(true);netSend('r',{t:'hello'});banner('CONNECTING…','y')})}
+
+/* ── online lobby and session (transport: dogfight-net.js) ──
+   HOST ONLINE: get a room code from the PeerJS server, wait for one guest. JOIN ONLINE: type the code (or open a ?join=CODE link).
+   Once connected the guest says hello and the host starts the match. A lost connection freezes the game and offers the menu. */
+const LB={mode:null,link:''};
+function lobby(mode){initAudio();netAbort();LB.mode=mode;setState('lobby');lbStatus('');
+  $('#lbT').textContent=mode==='host'?'HOST ONLINE':'JOIN ONLINE';$('#lbHost').hidden=mode!=='host';$('#lbJoin').hidden=mode!=='join';
+  $('#lbYou').innerHTML=mode==='host'?'You fly <b style="color:var(--red)">RED</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SPACE</kbd>'
+                                     :'You fly <b style="color:var(--blue)">BLUE</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SPACE</kbd>';
+  $('#lbFoot').innerHTML=mode==='host'?'<kbd>ESC</kbd> back':'<kbd>ENTER</kbd> join · <kbd>ESC</kbd> back';
+  if(mode==='host'){$('#roomcode').textContent='·····';$('#lbLink').textContent='';$('#bCopy').hidden=true;netOnline('host')}
+  else{const c=$('#codeIn');c.value='';c.disabled=false;c.focus()}}
+function lbStatus(t,cls){const e=$('#lbSt');e.textContent=t;e.className='px lbst '+(cls||'')}
+function lobbyKey(k){
+  if(k==='Escape'){netAbort();toTitle();return}
+  if(k==='Enter'||k==='NumpadEnter'){if(LB.mode==='join'&&!$('#codeIn').disabled)tryJoin();else if(LB.mode==='host'&&!NET.session)netOnline('host')}} // Enter retries after an error
+function tryJoin(raw){let v=raw!=null?raw:$('#codeIn').value;const m=/join=([^&#\s]+)/i.exec(v);if(m)v=m[1]; // a pasted link works too
+  const c=DogNet.cleanCode(v);if(!DogNet.validCode(c)){lbStatus(`THE CODE IS ${DogNet.CODE_LEN} LETTERS AND DIGITS`,'r');return}
+  const i=$('#codeIn');i.value=c;i.disabled=true;netOnline('guest',c)}
+function netOnline(role,code){netAbort();
+  const S=role==='host'?DogNet.host({onStatus}):DogNet.join(code,{onStatus});NET.session=S;
+  function onStatus(st,info){if(NET.session!==S)return;                 // a session we already abandoned
+    if(st==='loading'||st==='signalling')lbStatus('CONNECTING TO MATCHMAKING…','blink');
+    else if(st==='waiting'){LB.link=DogNet.joinLink(info.code);$('#roomcode').textContent=info.code;$('#lbLink').textContent=LB.link;$('#bCopy').hidden=false;lbStatus('WAITING FOR PLAYER 2…','blink')}
+    else if(st==='connecting')lbStatus(role==='host'?'PLAYER 2 IS JOINING…':`JOINING ${S.code}…`,'blink');
+    else if(st==='connected'){lbStatus('CONNECTED!','g');netInit(S.link,role);NET.ready=[false,false];NET.peerAway=false;sendAway();if(role==='guest')netSend('r',{t:'hello'})}
+    else if(st==='closed'||st==='error'){const msg=st==='error'?info.msg:String(info.reason||'disconnected').toUpperCase();NET.session=null;
+      if(NET.role)netLost(msg);
+      else if(G.state==='lobby'){lbStatus(msg+(LB.mode==='host'?' · ENTER TO RETRY':''),'r');if(LB.mode==='join'){const i=$('#codeIn');i.disabled=false;i.focus();i.select()}}}}}
+function netAbort(){if(NET.session){const S=NET.session;NET.session=null;S.close(true)}}   // close quietly (the other side hears "left")
+function netReset(){NET.role=null;NET.sim=null;NET.buf=null;NET.evq=[];NET.gb.clear();NET.ping=null;NET.peerAway=false;if(NET.dbg)NET.dbg.toggle(false)}
+function netLeave(){netAbort();netReset();toTitle()}
+function netLost(msg){netReset();G.frozen=true;KEYS.clear();document.body.classList.remove('leaving');document.body.classList.add('netlost');
+  $('#nlMsg').textContent=msg.charAt(0)+msg.slice(1).toLowerCase()+'.';musicLevel(.3)}
+const sendAway=()=>netSend('r',{t:'away',on:document.hidden});
+document.addEventListener('visibilitychange',()=>{if(NET.role&&!NET.lb)sendAway()});
+addEventListener('pagehide',netAbort);                                   // closing the tab tells the other side at once
+/* connection indicator under the score bar: ping (green < 80 ms, yellow < 160 ms, red above) and "away" notices */
+function netInd(now){const el=$('#netind'),on=NET.role&&!NET.lb&&(G.state==='play'||G.state==='over');
+  if(!on){if(el.style.display!=='none')el.style.display='none';return}
+  if(now-(netInd.t||0)<250)return;netInd.t=now;el.style.display='block';
+  const r=NET.session&&NET.session.rtt,c=r==null?'#ccc':r<80?'#7fdc8a':r<160?'#ffe46b':'#ff7a6e';
+  el.innerHTML=`<span style="color:${c}">●</span> ONLINE · PING ${r==null?'–':Math.round(r)+' MS'}`+
+    (NET.peerAway?`<div class="away">${NET.role==='host'?'PLAYER 2 IS AWAY':'THE HOST IS AWAY · GAME FROZEN'}</div>`:'')}
+window.SDF_ONLINE={ // read-only hook for automated checks
+  uch:()=>{const u=NET.session&&NET.session.uch;return u&&{label:u.label,ordered:u.ordered,maxRetransmits:u.maxRetransmits,state:u.readyState}},
+  info:()=>({state:G.state,role:NET.role,code:NET.session&&NET.session.code,rtt:NET.session&&NET.session.rtt,score:G.score.slice(),ready:NET.ready.slice(),away:NET.peerAway,
+    lost:document.body.classList.contains('netlost'),leaving:document.body.classList.contains('leaving'),lobby:$('#lbSt').textContent,frozen:!!G.frozen})};
+if(QS.has('join')&&!QS.has('loopback')&&!QS.has('lbhost')){const c=QS.get('join');history.replaceState(null,'',location.pathname);lobby('join');$('#codeIn').value=DogNet.cleanCode(c);tryJoin(c)}
 newMatch((Math.random()*2**31)|0);resetWorld();
 initAudio();musicLabel(); // starts at once where the browser allows autoplay; otherwise waits for the first gesture
 /* ── main loop: game logic at a fixed 60 ticks/s, drawing at the display's rate ── */
 let last=performance.now(),acc=0;
 function frame(now,draw=true){const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now; // after a stall, catch up at most 0.1 s
-  if(!(G.state==='play'&&G.paused)){acc+=dt;let n=0;while(acc>=TICK&&n<6){tick();acc-=TICK;n++}if(n===6)acc=0;sync(dt,acc/TICK)}
+  if(NET.role==='guest'){guestFrame(now,dt);sync(dt,1)}
+  else if(!G.frozen&&!(G.state==='play'&&G.paused)){acc+=dt;let n=0;while(acc>=TICK&&n<6){tick();acc-=TICK;n++}if(n===6)acc=0;sync(dt,acc/TICK)}
+  if(NET.role)netDebug(now);netInd(now);
   if(G.state==='title'&&(G.idle=(G.idle||0)+dt)>25)showScores('attract');
   else if(G.state==='scores'&&G.hsFrom!=='game'&&(G.hsT+=dt)>12)toTitle();
   if(draw)R.render(scene,cam)}
