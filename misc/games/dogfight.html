@@ -298,9 +298,14 @@ R.setPixelRatio(Math.min(devicePixelRatio||1,2));
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xd6dadb,200,1700);
 const cam=new THREE.PerspectiveCamera(36,1,.5,3200);
-let halfW=55,TOP=50,camDist=90;const CAMY=25;
-function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;const t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2));camDist=Math.max(31/t,46/(t*cam.aspect));halfW=camDist*t*cam.aspect;TOP=CAMY+camDist*t-4;cam.position.set(0,CAMY,camDist);cam.updateProjectionMatrix();scene.fog.near=camDist+90;scene.fog.far=camDist+1650}
+let halfW=55,TOP=50,camDist=90,fieldLocked=false;const CAMY=25; // halfW/TOP are the playing area (wrap edges, ceiling); fixed while a match runs
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;const t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2));
+  if(!fieldLocked){camDist=Math.max(31/t,46/(t*cam.aspect));halfW=camDist*t*cam.aspect;TOP=CAMY+camDist*t-4}
+  else camDist=Math.max(31/t,46/(t*cam.aspect),halfW/(t*cam.aspect),(TOP+4-CAMY)/t); // keep the whole fixed area in view
+  cam.position.set(0,CAMY,camDist);cam.updateProjectionMatrix();scene.fog.near=camDist+90;scene.fog.far=camDist+1650}
 addEventListener('resize',resize);resize();
+/* lock the playing area to the current view at match start; unlock on the title/credits screens */
+function lockField(on){fieldLocked=false;resize();fieldLocked=on}
 
 const SUN=new THREE.Vector3(-.34,.17,-1).normalize();
 const sky=new THREE.Mesh(new THREE.SphereGeometry(2600,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
@@ -352,6 +357,8 @@ function H(x,z){
   g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
   scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true})))}
 const strip=new THREE.Mesh(new THREE.PlaneGeometry(170,6),new THREE.MeshLambertMaterial({color:0x7d7a6c}));strip.rotation.x=-Math.PI/2;strip.position.set(0,.04,-7);scene.add(strip);
+/* small seeded PRNG (mulberry32) */
+function prng(seed){let s=seed|0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function mergeGeo(list){const P=[];for(let g of list){if(g.index)g=g.toNonIndexed();P.push(...g.attributes.position.array)}const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.Float32BufferAttribute(P,3));m.computeVertexNormals();return m}
 function jitter(g,amt,seed){g=g.index?g.toNonIndexed():g;const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=1+(vn(x*2.7+seed,z*2.7+y*3.1)-.5)*amt;p.setXYZ(i,x*k,y+(vn(x*3+7,z*3+seed)-.5)*amt*.5,z*k)}return g}
 const SPRUCE=(()=>{const t=[];for(let i=0;i<5;i++){const r=1.15*(1-i*.17),c=new THREE.ConeGeometry(r,1.55-i*.08,10,1,true);c.translate(0,1.05+i*.72,0);t.push(jitter(c,.35,i*5.1))}return mergeGeo(t)})();
@@ -429,16 +436,19 @@ function puffTex(){const c=document.createElement('canvas');c.width=c.height=128
   return new THREE.CanvasTexture(c)}
 const PUFF=[0,1,2,3,4].map(puffTex);
 const cTop=new THREE.Color(0xffffff),cSun=new THREE.Color(0xfff0dc),cBot=new THREE.Color(0x98a9bf);
-function makeCloud(w,h,n,front){const g=new THREE.Group();
-  for(let i=0;i<n;i++){const u=rnd(-1,1),prof=1-u*u,y=rnd(0,h*prof),k=y/h,sz=w*rnd(.22,.42)*(.55+.45*prof);
+function makeCloud(w,h,n,front,r=rnd){const g=new THREE.Group();
+  for(let i=0;i<n;i++){const u=r(-1,1),prof=1-u*u,y=r(0,h*prof),k=y/h,sz=w*r(.22,.42)*(.55+.45*prof);
     const col=cBot.clone().lerp(cTop,clamp(k*1.4+.15,0,1)).lerp(cSun,clamp(-u*.5,0,.5));
-    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:PUFF[i%PUFF.length],color:col,transparent:true,depthWrite:false,fog:true,opacity:front?1:.95,rotation:rnd(0,6.28)}));
-    s.position.set(u*w*.45,y,rnd(-1,1)*(front?1:w*.08));s.scale.set(sz*1.25,sz,1);g.add(s)}
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:PUFF[i%PUFF.length],color:col,transparent:true,depthWrite:false,fog:true,opacity:front?1:.95,rotation:r(0,6.28)}));
+    s.position.set(u*w*.45,y,r(-1,1)*(front?1:w*.08));s.scale.set(sz*1.25,sz,1);g.add(s)}
   scene.add(g);return g}
 const clouds=[];
-[[-.35,34,18],[.42,21,14],[.05,44,13],[-.8,15,12]].forEach(([fx,y,w])=>clouds.push({g:makeCloud(w,w*.42,34,true),fx,y,w,z:9,v:rnd(.6,1.3),front:true}));
+{const fr=prng(1983),r=(a,b)=>a+fr()*(b-a); // front clouds (the ones you can hide in) have identical shapes on every computer
+[[-.35,34,18],[.42,21,14],[.05,44,13],[-.8,15,12]].forEach(([fx,y,w])=>clouds.push({g:makeCloud(w,w*.42,34,true,r),fx,y,w,z:9,v:1,front:true}))}
 for(let i=0;i<14;i++){const w=rnd(40,110);clouds.push({g:makeCloud(w,w*.35,20,false),fx:rnd(-3,3),y:rnd(45,140),w,z:-rnd(120,620),v:rnd(.3,.9)})}
 clouds.forEach(c=>{c.x=c.fx*halfW;c.g.position.set(c.x,c.y,c.z)});
+/* front-cloud speeds and offsets come from the match seed; their position is a function of match time */
+function seedClouds(seed){const r=prng(seed^0x5eed);for(const c of clouds)if(c.front){c.v=.6+r()*.7;c.x0=(r()*2-1)*(halfW+c.w)}}
 
 
 /* ================= BIPLANES ================= */
@@ -502,39 +512,65 @@ function upDebris(dt){for(const d of DB){if(!d.alive)continue;d.life-=dt;d.vy-=2
 function upBurns(dt){for(let i=burns.length-1;i>=0;i--){const b=burns[i];b.t-=dt;b.k-=dt;if(b.k<=0){b.k=.07;emit({x:b.x+rnd(-1,1),y:1,z:rnd(-1,1),vx:rnd(-.5,1.5),vy:rnd(3,6),life:rnd(1.8,3),s0:2.5,s1:9,c0:0x2b2724,c1:0x9a958e,a:.6*Math.min(1,b.t),drag:.4});if(Math.random()<.5)emit({x:b.x+rnd(-1,1),y:.8,vy:rnd(2,4),life:.4,s0:2.2,s1:.8,c0:0xffc060,c1:0xff3000,add:true})}if(b.t<=0)burns.splice(i,1)}}
 
 /* ================= GAME ================= */
-const G={state:'title',paused:false,score:[0,0],winner:-1,overT:0,time:0,players:2};
+const TEST={on:new URLSearchParams(location.search).has('test'),script:null,onTick:null};
+/* the game logic draws random numbers only from SR (seeded per match); effects use Math.random freely */
+let SR=prng(1);const srnd=(a,b)=>a+SR()*(b-a);
+/* events: what happened this tick. The effects layer (onEvent) turns them into particles, sound, banners and HUD updates. */
+const EV=[],ev=(t,o)=>EV.push(Object.assign({t},o||{}));
+const G={state:'title',paused:false,tick:0,tick0:0,seed:1,score:[0,0],winner:-1,overT:0,time:0,players:2};
 const cpu=id=>G.players===1&&id===1;
 const NAME=id=>cpu(id)?'CPU':`PLAYER ${id+1}`;
 const wrapX=x=>{const W=2*halfW;return((x+halfW)%W+W)%W-halfW};
 const wdx=d=>wrapX(d);
-function spawn(p){p.x=(p.id?1:-1)*halfW*.62;p.y=p.id?34:29;p.a=p.id?Math.PI:0;p.v=17;p.state='fly';p.inv=1.8;p.cool=.4;p.roll=p.id?Math.PI:0;p.bank=0;p.g.visible=true}
+function spawn(p){p.x=(p.id?1:-1)*halfW*.62;p.y=p.id?34:29;p.a=p.id?Math.PI:0;p.v=17;p.state='fly';p.inv=1.8;p.cool=.4;p.roll=p.id?Math.PI:0;p.bank=0;snapPrev(p)}
+/* previous-tick pose, used to smooth rendering between fixed ticks */
+function snapPrev(p){p.ox=p.x;p.oy=p.y;p.oa=p.a;p.oroll=p.roll;p.obank=p.bank}
 function banner(t,cls){const b=$('#banner');b.className='px';void b.offsetWidth;b.textContent=t;b.className='px show '+(cls||'')}
 const pad6=n=>String(n).padStart(6,'0');
 function hud(){$('#s1').textContent=String(G.score[0]).padStart(2,'0');$('#s2').textContent=String(G.score[1]).padStart(2,'0');const m=$('#mid');m.classList.toggle('live',G.players===1);m.textContent=G.players===1?`SCORE ${pad6(G.pts)}`:'FIRST TO 10'}
 const scoring=()=>G.state==='play'&&G.winner<0;
 /* 1-player live score: 1000 per point won; a kill (not a CPU crash) adds a streak bonus
    (+250 per earlier point in an unbroken run, max +1000) and a quick-kill bonus (up to +600, fading over 15 s since the last point). */
-function liveScore(id,kill,x,y){if(G.players!==1)return;
-  if(id!==0){G.streak=0;G.lastPt=G.matchT;return}
+function liveScore(id,kill){if(G.players!==1)return null;
+  if(id!==0){G.streak=0;G.lastPt=G.matchT;return null}
   let add=1000,why=[];
   if(kill){const st=Math.min(1000,G.streak*250),qk=Math.round(Math.max(0,15-(G.matchT-G.lastPt))*40/10)*10;
     if(st)why.push(`STREAK ×${G.streak+1}`);if(qk)why.push('QUICK');add+=st+qk;G.streak++}
-  G.lastPt=G.matchT;G.pts+=add;flyText(`+${add}`,why.join(' · '),x,y)}
+  G.lastPt=G.matchT;G.pts+=add;return{add,why:why.join(' · ')}}
 function flyText(t,sub,x,y){const v=new THREE.Vector3(x,y,0).project(cam),el=document.createElement('div');el.className='fly px';
   el.innerHTML=t+(sub?`<small>${sub}</small>`:'');el.style.left=clamp((v.x+1)/2*innerWidth,60,innerWidth-60)+'px';el.style.top=clamp((1-v.y)/2*innerHeight,80,innerHeight-40)+'px';
   document.body.appendChild(el);setTimeout(()=>el.remove(),1350)}
-function award(id,msg,kill,x,y){if(!scoring())return;G.score[id]++;liveScore(id,kill,x,y);hud();banner(msg,id?'b':'r');SFX.point();if(G.score[id]>=10){G.winner=id;G.overT=2.8;banner(`${NAME(id)} WINS!`,id?'b':'r')}}
-function kill(p,big){explode(p.x,Math.max(p.y,1),COL[p.id].body,big);p.state='dead';p.rt=2.3;p.g.visible=false;if(p.y<2)burns.push({x:p.x,t:4,k:0})}
-function fire(p){const b=BU.find(b=>!b.alive);if(!b)return;p.cool=.075;p.gun=(p.gun||0)^1;if(p.id===0&&scoring())G.shots++;
-  const a=p.a+rnd(-.022,.022),c=Math.cos(p.a),s=Math.sin(p.a),off=p.gun?.22:-.22,sp=p.v+80;
-  Object.assign(b,{alive:true,o:p.id,x:p.x+c*3.2-s*off,y:p.y+s*3.2+c*off,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:rnd(.5,.62)});
-  b.m.visible=true;b.m.material.rotation=a;b.m.position.set(b.x,b.y,.3);
-  emit({x:b.x,y:b.y,z:.6,life:.05,s0:rnd(1.4,2.2),s1:.6,c0:0xfff0b0,add:true});
-  if(Math.random()<.35)emit({x:b.x,y:b.y,z:.2,vx:p.v*Math.cos(p.a)*.4,vy:1.5,life:.6,s0:.5,s1:1.8,c0:0xd8d4cc,a:.25,drag:3});
-  SFX.gun(p.x)}
+
+/* ── game logic (no drawing, sound or DOM in here) ── */
+function award(id,kind,x,y){if(!scoring())return;G.score[id]++;const ls=liveScore(id,kind==='shot');
+  ev('score',{id,kind,x,y,score:G.score.slice(),pts:G.pts,add:ls&&ls.add,why:ls&&ls.why});
+  if(G.score[id]>=10){G.winner=id;G.overT=2.8;ev('win',{id})}}
+function kill(p,big){p.state='dead';p.rt=2.3;ev('kill',{id:p.id,x:p.x,y:Math.max(p.y,1),big,ground:p.y<2})}
+function fire(p){const i=BU.findIndex(b=>!b.alive);if(i<0)return;const b=BU[i];p.cool=.075;p.gun=(p.gun||0)^1;if(p.id===0&&scoring())G.shots++;
+  const a=p.a+srnd(-.022,.022),c=Math.cos(p.a),s=Math.sin(p.a),off=p.gun?.22:-.22,sp=p.v+80;
+  Object.assign(b,{alive:true,o:p.id,x:p.x+c*3.2-s*off,y:p.y+s*3.2+c*off,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:srnd(.5,.62),ang:a});
+  b.ox=b.x;b.oy=b.y;ev('shot',{id:p.id,b:i,x:b.x,y:b.y,a,v:p.v,pa:p.a})}
 function hitPlane(t,s){t.state='fall';t.vx=Math.cos(t.a)*t.v*.8;t.vy=Math.sin(t.a)*t.v*.5+3;t.spin=(Math.cos(t.a)>=0?1:-1)*1.7;
-  for(let i=0;i<14;i++){const a=rnd(0,6.28);emit({x:t.x,y:t.y,vx:Math.cos(a)*14,vy:Math.sin(a)*14,life:.35,s0:.8,s1:.2,c0:0xffffff,c1:0xffa000,add:true})}
-  if(s.id===0&&scoring())G.hits++;SFX.hit(t.x);award(s.id,`${NAME(s.id)} SCORES!`,true,t.x,t.y)}
+  if(s.id===0&&scoring())G.hits++;ev('hit',{id:t.id,x:t.x,y:t.y});award(s.id,'shot',t.x,t.y)}
+
+/* ── effects layer: reacts to events (locally now; later also to events received from an online host) ── */
+function onEvent(e){switch(e.t){
+  case 'shot':emit({x:e.x,y:e.y,z:.6,life:.05,s0:rnd(1.4,2.2),s1:.6,c0:0xfff0b0,add:true});
+    if(Math.random()<.35)emit({x:e.x,y:e.y,z:.2,vx:e.v*Math.cos(e.pa)*.4,vy:1.5,life:.6,s0:.5,s1:1.8,c0:0xd8d4cc,a:.25,drag:3});SFX.gun(e.x);break;
+  case 'hit':for(let i=0;i<14;i++){const a=rnd(0,6.28);emit({x:e.x,y:e.y,vx:Math.cos(a)*14,vy:Math.sin(a)*14,life:.35,s0:.8,s1:.2,c0:0xffffff,c1:0xffa000,add:true})}SFX.hit(e.x);break;
+  case 'kill':explode(e.x,e.y,COL[e.id].body,e.big);if(e.ground)burns.push({x:e.x,t:4,k:0});break;
+  case 'crash':banner(`${NAME(e.id)} CRASHED`,'y');break;
+  case 'score':G.score=e.score;if(e.pts!=null)G.pts=e.pts;hud();banner(e.kind==='crash'?`${NAME(1-e.id)} CRASHED`:`${NAME(e.id)} SCORES!`,e.id?'b':'r');SFX.point();
+    if(e.add)flyText(`+${e.add}`,e.why,e.x,e.y);break;
+  case 'win':banner(`${NAME(e.id)} WINS!`,e.id?'b':'r');break;
+  case 'collide':banner('MID-AIR COLLISION!','y');break;
+  case 'dust':emit({x:e.x,y:.5,vy:3,life:.5,s0:1,s1:2.5,c0:0x8a7a5a,a:.7});break;
+  case 'over':showOver();break}}
+/* per-tick plane effects worked out from plane state: smoke when falling, stall puffs, contrails */
+function planeFx(dt){for(const p of P){p.fxT=(p.fxT||0)-dt;
+  if(p.state==='fall'){if(p.fxT<=0){p.fxT=.025;emit({x:p.x,y:p.y,z:rnd(-.5,.5),vx:rnd(-1,1),vy:rnd(1,3),life:rnd(1.2,2),s0:1.6,s1:6,c0:0x2b2724,c1:0x777068,a:.8,drag:.8});emit({x:p.x,y:p.y,life:.3,s0:2.4,s1:1,c0:0xffd060,c1:0xff3a00,add:true})}}
+  else if(p.state==='fly'){if(p.v<10&&Math.random()<.15)emit({x:p.x,y:p.y,life:.6,s0:1,s1:3,c0:0xffffff,a:.4});
+    if(p.fxT<=0){p.fxT=.05;const c=Math.cos(p.a),s=Math.sin(p.a);emit({x:p.x-c*2.6,y:p.y-s*2.6,z:rnd(-.3,.3),life:.9,s0:.7,s1:2.4,c0:0xffffff,a:p.thr?.5:.28,drag:1})}}}}
 
 const KEYS=new Set();
 const CTRL=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],f:['Space','ShiftLeft']},{l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],f:['Enter','NumpadEnter','ShiftRight','Numpad0','ControlRight']}];
@@ -551,54 +587,67 @@ function ai(p,e,k=AI_DEMO){
   if(e.state!=='fly')tg=Math.cos(p.a)>=0?.35:Math.PI-.35;
   if(p.y<12)tg=Math.cos(p.a)>=0?.75:Math.PI-.75;if(p.y>TOP-6)tg=Math.cos(p.a)>=0?-.35:Math.PI+.35;
   const d=angN(tg-p.a),aim=angN(Math.atan2(e.y-p.y,wdx(e.x-p.x))-p.a),dist=Math.hypot(wdx(e.x-p.x),e.y-p.y);
-  return{l:d>.07,r:d<-.07,u:p.v<15||Math.sin(p.a)>.4,d:false,f:e.state==='fly'&&Math.abs(k===AI_DEMO?d:aim)<k.cone&&dist<k.range&&Math.random()<k.fireP};
+  return{l:d>.07,r:d<-.07,u:p.v<15||Math.sin(p.a)>.4,d:false,f:e.state==='fly'&&Math.abs(k===AI_DEMO?d:aim)<k.cone&&dist<k.range&&SR()<k.fireP};
 }
 function upPlane(p,inp,dt){
   if(p.state==='dead'){p.rt-=dt;if(p.rt<=0&&G.winner<0)spawn(p);return}
-  if(p.state==='fall'){p.vy-=22*dt;p.vx*=1-.3*dt;p.x=wrapX(p.x+p.vx*dt);p.y+=p.vy*dt;p.a-=p.spin*dt;p.roll+=dt*5;p.trail-=dt;
-    if(p.trail<=0){p.trail=.025;emit({x:p.x,y:p.y,z:rnd(-.5,.5),vx:rnd(-1,1),vy:rnd(1,3),life:rnd(1.2,2),s0:1.6,s1:6,c0:0x2b2724,c1:0x777068,a:.8,drag:.8});emit({x:p.x,y:p.y,life:.3,s0:2.4,s1:1,c0:0xffd060,c1:0xff3a00,add:true})}
+  if(p.state==='fall'){p.vy-=22*dt;p.vx*=1-.3*dt;p.x=wrapX(p.x+p.vx*dt);p.y+=p.vy*dt;p.a-=p.spin*dt;p.roll+=dt*5;
     if(p.y<=.7)kill(p,true);return}
   const turn=(inp.l?1:0)-(inp.r?1:0);
   p.a=angN(p.a+turn*2.9*dt);
   const tg=inp.u?27:inp.d?11:17;
   p.v=clamp(p.v+(tg-p.v)*.9*dt-Math.sin(p.a)*9*dt,6,32);
-  let sink=0;if(p.v<10){p.a=angN(p.a+angN(-Math.PI/2-p.a)*(10-p.v)*.4*dt);sink=(10-p.v)*1.5;if(Math.random()<.15)emit({x:p.x,y:p.y,life:.6,s0:1,s1:3,c0:0xffffff,a:.4})}
+  p.thr=!!inp.u;p.turn=turn;
+  let sink=0;if(p.v<10){p.a=angN(p.a+angN(-Math.PI/2-p.a)*(10-p.v)*.4*dt);sink=(10-p.v)*1.5}
   p.x=wrapX(p.x+Math.cos(p.a)*p.v*dt);p.y+=Math.sin(p.a)*p.v*dt-sink*dt;
   if(p.y>TOP){p.y=TOP;if(Math.sin(p.a)>0)p.a=Math.cos(p.a)>=0?-.12:Math.PI+.12}
   p.bank+=(turn*.55-p.bank)*Math.min(1,6*dt);
   p.roll+=angN((Math.cos(p.a)>=0?0:Math.PI)-p.roll)*Math.min(1,5*dt);
   p.inv=Math.max(0,p.inv-dt);p.cool-=dt;
   if(inp.f&&p.cool<=0)fire(p);
-  p.trail-=dt;if(p.trail<=0){p.trail=.05;const c=Math.cos(p.a),s=Math.sin(p.a);emit({x:p.x-c*2.6,y:p.y-s*2.6,z:rnd(-.3,.3),life:.9,s0:.7,s1:2.4,c0:0xffffff,a:inp.u?.5:.28,drag:1})}
-  if(p.y<=1){const o=P[1-p.id];kill(p,false);banner(`${NAME(p.id)} CRASHED`,'y');award(o.id,`${NAME(p.id)} CRASHED`,false,p.x,Math.max(p.y,3))}
+  if(p.y<=1){const o=P[1-p.id];kill(p,false);ev('crash',{id:p.id});award(o.id,'crash',p.x,Math.max(p.y,3))}
 }
-function step(dt){
-  const demo=G.state!=='play';
-  P.forEach(p=>upPlane(p,demo?ai(p,P[1-p.id]):cpu(p.id)?ai(p,P[0],AI_CPU):human(p.id),dt));
-  for(const b of BU){if(!b.alive)continue;b.life-=dt;b.x=wrapX(b.x+b.vx*dt);b.y+=b.vy*dt;b.m.position.set(b.x,b.y,.3);
-    if(b.y<.3){emit({x:b.x,y:.5,vy:3,life:.5,s0:1,s1:2.5,c0:0x8a7a5a,a:.7});b.life=0}
+/* ── input stage: one {l,r,u,d,f} per plane per tick, from keyboard, AI (or, later, the network) ── */
+function gatherInputs(){const demo=G.state!=='play';
+  return P.map(p=>demo?ai(p,P[1-p.id]):cpu(p.id)?ai(p,P[0],AI_CPU):human(p.id))}
+/* ── one fixed simulation tick ── */
+const TICK=1/60;
+function tick(){const inputs=TEST.script?TEST.script(G.tick,P):gatherInputs();
+  for(const p of P)snapPrev(p);for(const b of BU)if(b.alive){b.ox=b.x;b.oy=b.y}
+  G.time+=TICK;G.tick++;step(TICK,inputs);
+  const evs=EV.splice(0);for(const e of evs)onEvent(e);planeFx(TICK);upParticles(TICK);upDebris(TICK);upBurns(TICK);
+  if(TEST.onTick)TEST.onTick(G.tick,evs)}
+function step(dt,inputs){
+  P.forEach(p=>upPlane(p,inputs[p.id],dt));
+  for(const b of BU){if(!b.alive)continue;b.life-=dt;b.x=wrapX(b.x+b.vx*dt);b.y+=b.vy*dt;
+    if(b.y<.3){ev('dust',{x:b.x});b.life=0}
     const t=P[1-b.o];if(b.life>0&&t.state==='fly'&&t.inv<=0&&(Math.hypot(wdx(t.x-b.x),t.y-b.y)<2.1||Math.hypot(wdx(t.x-b.x+b.vx*dt*.5),t.y-b.y+b.vy*dt*.5)<2.1)){b.life=0;hitPlane(t,P[b.o])}
-    if(b.life<=0){b.alive=false;b.m.visible=false}}
+    if(b.life<=0)b.alive=false}
   const[a,b]=P;
-  if(a.state==='fly'&&b.state==='fly'&&a.inv<=0&&b.inv<=0&&Math.hypot(wdx(a.x-b.x),a.y-b.y)<3.2){kill(a,true);kill(b,true);if(scoring()){banner('MID-AIR COLLISION!','y');G.streak=0}}
+  if(a.state==='fly'&&b.state==='fly'&&a.inv<=0&&b.inv<=0&&Math.hypot(wdx(a.x-b.x),a.y-b.y)<3.2){kill(a,true);kill(b,true);if(scoring()){ev('collide');G.streak=0}}
   if(scoring())G.matchT+=dt;
-  upParticles(dt);upDebris(dt);upBurns(dt);
-  if(G.state==='play'&&G.winner>=0){G.overT-=dt;if(G.overT<=0)showOver()}
+  if(G.state==='play'&&G.winner>=0&&G.overT>0){G.overT-=dt;if(G.overT<=0)ev('over')}
 }
-function sync(dt){
-  for(const p of P){const vis=p.state!=='dead'&&(p.inv<=0||Math.floor(G.time*12)%2===0);p.g.visible=vis;
-    p.g.position.set(p.x,p.y,0);p.g.rotation.set(p.roll+p.bank+.3,0,p.a,'ZXY');if(p.state!=='dead')p.prop.rotation.x+=dt*(30+p.v*2);
-    p.sh.visible=p.state!=='dead';p.sh.position.x=p.x;const k=clamp(1-p.y/40,0,1);p.sh.scale.set(2.6+3*(1-k),1+.8*(1-k),1);p.sh.material.opacity=.32*k}
-  {const c=sock.getObjectByName('c');c.rotation.y=Math.sin(G.time*1.7)*.18;c.rotation.z=-.18+Math.sin(G.time*5.3)*.05}
-  for(const c of clouds){c.x+=c.v*dt;const lim=c.front?halfW+c.w:halfW*5;if(c.x>lim)c.x=-lim;c.g.position.x=c.x}
-  shake=Math.max(0,shake-dt*2.2);cam.position.set(rnd(-1,1)*shake,CAMY+rnd(-1,1)*shake,camDist);
+const lerpA=(a,b,k)=>a+angN(b-a)*k;
+function sync(dt,k=1){const rt=G.time-(1-k)*TICK; // k: how far we are between the previous and the current tick
+  for(const p of P){const vis=p.state!=='dead'&&(p.inv<=0||Math.floor(rt*12)%2===0);p.g.visible=vis;
+    const x=wrapX(p.ox+wdx(p.x-p.ox)*k),y=p.oy+(p.y-p.oy)*k;
+    p.g.position.set(x,y,0);p.g.rotation.set(lerpA(p.oroll,p.roll,k)+lerpA(p.obank,p.bank,k)+.3,0,lerpA(p.oa,p.a,k),'ZXY');if(p.state!=='dead')p.prop.rotation.x+=dt*(30+p.v*2);
+    p.sh.visible=p.state!=='dead';p.sh.position.x=x;const k2=clamp(1-y/40,0,1);p.sh.scale.set(2.6+3*(1-k2),1+.8*(1-k2),1);p.sh.material.opacity=.32*k2}
+  for(const b of BU){b.m.visible=b.alive;if(b.alive){b.m.position.set(wrapX(b.ox+wdx(b.x-b.ox)*k),b.oy+(b.y-b.oy)*k,.3);b.m.material.rotation=b.ang}}
+  {const c=sock.getObjectByName('c');c.rotation.y=Math.sin(rt*1.7)*.18;c.rotation.z=-.18+Math.sin(rt*5.3)*.05}
+  const mt=(G.tick-G.tick0)*TICK-(1-k)*TICK; // match clock
+  for(const c of clouds){if(c.front){const lim=halfW+c.w,W=2*lim;c.x=((c.x0+c.v*mt+lim)%W+W)%W-lim}else{c.x+=c.v*dt;const lim=halfW*5;if(c.x>lim)c.x=-lim}c.g.position.x=c.x}
+  shake=Math.max(0,shake-dt*2.2);cam.position.set(Math.sin(rt*61)*shake,CAMY+Math.sin(rt*47+1)*shake,camDist);
 }
 
 /* ================= SCREENS ================= */
 function setState(s){G.state=s;document.body.dataset.s=s;document.body.classList.toggle('paused',false);G.paused=false}
 function resetWorld(){BU.forEach(b=>{b.alive=false;b.m.visible=false});P.forEach(spawn);burns.length=0}
-function toTitle(){G.idle=0;setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
-function startGame(n){if(n===1||n===2)G.players=n;$('#n2').textContent=G.players===1?'CPU':'P2';initAudio();setState('play');G.score=[0,0];G.shots=G.hits=0;G.matchT=0;G.pts=0;G.streak=0;G.lastPt=0;G.winner=-1;hud();resetWorld();P.forEach(p=>p.inv=2.2);playSong('battle');musicLevel(.55);SFX.start();banner('GET READY','y');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
+function toTitle(){G.idle=0;lockField(false);newMatch((Math.random()*2**31)|0);setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
+/* a new match: seed the logic's random numbers and the clouds, restart the match clock */
+function newMatch(seed){G.seed=seed;SR=prng(seed);G.tick0=G.tick;seedClouds(seed)}
+function startGame(n){if(n===1||n===2)G.players=n;lockField(true);newMatch((Math.random()*2**31)|0);$('#n2').textContent=G.players===1?'CPU':'P2';initAudio();setState('play');G.score=[0,0];G.shots=G.hits=0;G.matchT=0;G.pts=0;G.streak=0;G.lastPt=0;G.winner=-1;hud();resetWorld();P.forEach(p=>p.inv=2.2);playSong('battle');musicLevel(.55);SFX.start();banner('GET READY','y');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
 function showOver(){const w=G.winner;G.winner=-1;P.forEach(p=>{if(p.state==='dead')spawn(p)});playSong('credits');musicLevel(.85);SFX.win();
   const f=G.players===1?finalScore(w):null;
   if(f&&hsQualifies(f.total)){showEntry(f);return}
@@ -637,7 +686,7 @@ function showScores(from,hl=-1){G.hsFrom=from;G.hsT=0;
   $('#hsGame').style.display=from==='game'?'':'none';
   $('#hsFoot').innerHTML=from==='game'?'<kbd>SPACE</kbd> rematch · <kbd>ESC</kbd> title':'Press <kbd>1</kbd> or <kbd>2</kbd> to play · any other key for the title';
   setState('scores')}
-function toCredits(){initAudio();setState('credits');const r=$('#roll');r.style.animation='none';void r.offsetWidth;r.style.animation='';playSong('credits');musicLevel(.9)}
+function toCredits(){initAudio();lockField(false);setState('credits');const r=$('#roll');r.style.animation='none';void r.offsetWidth;r.style.animation='';playSong('credits');musicLevel(.9)}
 $('#roll').addEventListener('animationend',()=>{if(G.state==='credits')toTitle()});
 function togglePause(){G.paused=!G.paused;document.body.classList.toggle('paused',G.paused)}
 
@@ -655,21 +704,26 @@ addEventListener('keydown',e=>{
   else if(s==='credits')toTitle();
 });
 addEventListener('keyup',e=>KEYS.delete(e.code));
-addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused)togglePause()});
+addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused&&!TEST.on)togglePause()});
 addEventListener('pointerdown',()=>{G.idle=0;initAudio()});
 $('#b1P').onclick=()=>startGame(1);$('#b2P').onclick=()=>startGame(2);$('#bCred').onclick=toCredits;$('#bAgain').onclick=()=>startGame();$('#bOverCred').onclick=toCredits;$('#bOverTitle').onclick=toTitle;
 $('#bHS').onclick=()=>showScores('title');$('#bIniOk').onclick=()=>{ENT.t0=0;commitEntry()};$('#bHsAgain').onclick=()=>startGame();$('#bHsTitle').onclick=toTitle;
 $('#credits').addEventListener('click',()=>{if(G.state==='credits')toTitle()});
 
-resetWorld();
+newMatch((Math.random()*2**31)|0);resetWorld();
 initAudio();musicLabel(); // starts at once where the browser allows autoplay; otherwise waits for the first gesture
-let last=performance.now();
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
-  if(!(G.state==='play'&&G.paused)){G.time+=dt;step(dt);sync(dt)}
+/* ── main loop: game logic at a fixed 60 ticks/s, drawing at the display's rate ── */
+let last=performance.now(),acc=0;
+function frame(now,draw=true){const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now; // after a stall, catch up at most 0.1 s
+  if(!(G.state==='play'&&G.paused)){acc+=dt;let n=0;while(acc>=TICK&&n<6){tick();acc-=TICK;n++}if(n===6)acc=0;sync(dt,acc/TICK)}
   if(G.state==='title'&&(G.idle=(G.idle||0)+dt)>25)showScores('attract');
   else if(G.state==='scores'&&G.hsFrom!=='game'&&(G.hsT+=dt)>12)toTitle();
-  R.render(scene,cam)}
-requestAnimationFrame(loop);
+  if(draw)R.render(scene,cam)}
+function loop(now){requestAnimationFrame(loop);frame(now)}
+/* ?test: a hook for automated checks. The page doesn't run its own loop; the test drives frame() and can script inputs per tick. */
+if(TEST.on)window.SDF_TEST={frame:(t,draw=false)=>frame(t,draw),start:n=>startGame(n),script:f=>{TEST.script=f},onTick:f=>{TEST.onTick=f},
+  state:()=>({tick:G.tick,gs:G.state,paused:G.paused,seed:G.seed,field:[halfW,TOP],clouds:clouds.filter(c=>c.front).map(c=>+c.x.toFixed(4)),score:G.score.slice(),P:P.map(p=>({x:p.x,y:p.y,a:p.a,v:p.v,state:p.state}))}),reset:t=>{last=t;acc=0}};
+else requestAnimationFrame(loop);
 }
 </script>
 </body>
