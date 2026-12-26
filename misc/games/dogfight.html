@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- "Add to Home Screen": opens fullscreen in landscape, without browser bars (the only way to get fullscreen on iPhone) -->
+<link rel="manifest" href="dogfight.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dogfight">
+<meta name="theme-color" content="#0b0a2c">
 <title>Super Dogfight 2026</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -75,6 +82,19 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
 .foot{margin-top:16px;font-size:13px;color:#b9bce6;text-shadow:0 2px 0 #000}
 .touch{display:none;color:#ffe46b;font-size:14px;margin-top:8px}
 @media (pointer:coarse){.touch{display:block}}
+/* touch screens: no keyboard cards, everything sized to the (short) screen */
+body.touch .touch{display:block}
+body.touch #title{overflow-y:auto;justify-content:safe center;padding:max(12px,env(safe-area-inset-top)) 16px 12px}
+body.touch #title .cards,body.touch #title .rules,body.touch #title .foot,body.touch #title .blink{display:none}
+body.touch .logo{font-size:min(9vw,13vh)}
+body.touch .sub{margin:8px 0 10px;font-size:14px}
+body.touch .touch{margin:0 0 14px;max-width:46ch;font-size:14px;line-height:1.5}
+body.touch #title .btns{max-width:640px;order:2}body.touch #title .touch{order:1}
+body.touch #music{display:none}
+body.touch .foot{display:none}
+body.touch .ini span{cursor:pointer}
+@media (max-height:500px){.box{padding:14px 18px}.box h2{font-size:18px;margin-bottom:10px}.box p{margin-bottom:10px}.code{font-size:30px;margin:2px 0 10px!important}
+  #codeIn{font-size:26px;margin:2px auto 10px}.lbst{margin:8px 0 6px!important}.foot{margin-top:8px}.btn{padding:10px 14px}.screen{padding:10px}}
 @media (max-width:600px){.cards{grid-template-columns:minmax(0,1fr)}.rules{font-size:14px}}
 @media (max-height:620px){.cards{margin-bottom:8px}.sub{margin:6px 0 10px}.rules{display:none}}
 </style>
@@ -98,7 +118,7 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
   </div>
   <p class="px blink" style="font-size:11px;margin:18px 0 0">PRESS 1–4 TO START</p>
   <p class="foot"><kbd>H</kbd> high scores · <kbd>C</kbd> credits · <kbd>M</kbd> music · <kbd>ESC</kbd> pause · <kbd>Q</kbd> exit</p>
-  <p class="touch">This is a keyboard game for two players at one computer.</p>
+  <p class="touch">On a phone: hold it sideways, steer with your left thumb, THRUST and FIRE on the right. Best online against a friend.</p>
 </section>
 
 <style>
@@ -106,6 +126,7 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
 .box h2{margin:0 0 16px;font-size:clamp(18px,3.4vw,30px);line-height:1.3}
 .box p{margin:0 0 18px}
 #pause,#over{background:rgba(8,8,30,.45)}
+#pause{z-index:20}
 body[data-s=play].paused #pause{display:flex}
 body[data-s=over] #over{display:flex}
 #finalS{font-size:clamp(22px,5vw,40px);margin:4px 0 20px!important}
@@ -148,7 +169,7 @@ body[data-s=credits] .roll{animation:roll 46s linear forwards}
 <section id="entry" class="screen"><div class="box">
   <h2 class="px" style="color:#ffe46b">NEW HIGH SCORE!</h2>
   <dl class="brk" id="brkE"></dl>
-  <p>Enter your initials</p>
+  <p>Enter your initials</p><p class="touch">Tap a letter to change it.</p>
   <div class="ini px" id="ini"><span></span><span></span><span></span></div>
   <div class="btns"><button class="btn go" id="bIniOk">OK</button></div>
   <p class="foot">Type letters · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> <kbd>↓</kbd> change · <kbd>ENTER</kbd> done</p>
@@ -244,6 +265,8 @@ body.netlost #leave{display:none}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="dogfight-input.js"></script>
+<script src="dogfight-mobile.js"></script>
+<script src="dogfight-gyro.js"></script>
 <script src="dogfight-netcode.js"></script>
 <script src="dogfight-net.js"></script>
 <script>
@@ -360,8 +383,11 @@ const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xd6dadb,200,1700);
 const cam=new THREE.PerspectiveCamera(36,1,.5,3200);
 let halfW=55,TOP=50,camDist=90,fieldLocked=false;const CAMY=25; // halfW/TOP are the playing area (wrap edges, ceiling); fixed while a match runs
-function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;const t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2));
-  if(!fieldLocked){camDist=Math.max(31/t,46/(t*cam.aspect));halfW=camDist*t*cam.aspect;TOP=CAMY+camDist*t-4}
+let VIS=1; // display-only size of planes and bullets: up to 1.6× on small (phone) screens; the field and hit areas never change
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);VIS=Math.min(1.6,Math.max(1,540/Math.min(w,h)));cam.aspect=w/h;const t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2));
+  // the field is shaped by the screen; on phones and tablets always as if held sideways (a match started upright would get a sky-high ceiling)
+  const fa=window.Mobile&&Mobile.touch?Math.max(cam.aspect,1/cam.aspect):cam.aspect;
+  if(!fieldLocked){const cd=Math.max(31/t,46/(t*fa));halfW=cd*t*fa;TOP=CAMY+cd*t-4;camDist=Math.max(cd,halfW/(t*cam.aspect))}
   else camDist=Math.max(31/t,46/(t*cam.aspect),halfW/(t*cam.aspect),(TOP+4-CAMY)/t); // keep the whole fixed area in view
   cam.position.set(0,CAMY,camDist);cam.updateProjectionMatrix();scene.fog.near=camDist+90;scene.fog.far=camDist+1650}
 addEventListener('resize',resize);resize();
@@ -691,9 +717,9 @@ const lerpA=(a,b,k)=>a+angN(b-a)*k;
 function sync(dt,k=1){const rt=G.time-(1-k)*TICK; // k: how far we are between the previous and the current tick
   for(const p of P){const vis=p.state!=='dead'&&(p.inv<=0||Math.floor(rt*12)%2===0);p.g.visible=vis;
     const x=wrapX(p.ox+wdx(p.x-p.ox)*k),y=p.oy+(p.y-p.oy)*k;
-    p.g.position.set(x,y,0);p.g.rotation.set(lerpA(p.oroll,p.roll,k)+lerpA(p.obank,p.bank,k)+.3,0,lerpA(p.oa,p.a,k),'ZXY');if(p.state!=='dead')p.prop.rotation.x+=dt*(30+p.v*2);
+    p.g.position.set(x,y,0);p.g.scale.setScalar(VIS);p.g.rotation.set(lerpA(p.oroll,p.roll,k)+lerpA(p.obank,p.bank,k)+.3,0,lerpA(p.oa,p.a,k),'ZXY');if(p.state!=='dead')p.prop.rotation.x+=dt*(30+p.v*2);
     p.sh.visible=p.state!=='dead';p.sh.position.x=x;const k2=clamp(1-y/40,0,1);p.sh.scale.set(2.6+3*(1-k2),1+.8*(1-k2),1);p.sh.material.opacity=.32*k2}
-  for(const b of BU){b.m.visible=b.alive;if(b.alive){b.m.position.set(wrapX(b.ox+wdx(b.x-b.ox)*k),b.oy+(b.y-b.oy)*k,.3);b.m.material.rotation=b.ang}}
+  for(const b of BU){b.m.visible=b.alive;if(b.alive){b.m.scale.set(3.4*VIS,.45*VIS,1);b.m.position.set(wrapX(b.ox+wdx(b.x-b.ox)*k),b.oy+(b.y-b.oy)*k,.3);b.m.material.rotation=b.ang}}
   {const c=sock.getObjectByName('c');c.rotation.y=Math.sin(rt*1.7)*.18;c.rotation.z=-.18+Math.sin(rt*5.3)*.05}
   const mt=(G.tick-G.tick0)*TICK-(1-k)*TICK; // match clock
   for(const c of clouds){if(c.front){const lim=halfW+c.w,W=2*lim;c.x=((c.x0+c.v*mt+lim)%W+W)%W-lim}else{c.x+=c.v*dt;const lim=halfW*5;if(c.x>lim)c.x=-lim}c.g.position.x=c.x}
@@ -814,7 +840,9 @@ addEventListener('keydown',e=>{
 addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused&&!TEST.on&&!NET.role)togglePause()});
 addEventListener('pointerdown',()=>{G.idle=0;initAudio()});
 $('#b1P').onclick=()=>startGame(1);$('#b2P').onclick=()=>startGame(2);$('#bCred').onclick=toCredits;$('#bAgain').onclick=()=>NET.role?netRematch():startGame();$('#bOverCred').onclick=toCredits;$('#bOverTitle').onclick=()=>NET.role?netLeave():toTitle();
-$('#bHS').onclick=()=>showScores('title');$('#bIniOk').onclick=()=>{ENT.t0=0;commitEntry()};$('#bHsAgain').onclick=()=>startGame();$('#bHsTitle').onclick=toTitle;
+$('#bHS').onclick=()=>showScores('title');
+$('#ini').addEventListener('click',e=>{const sp=[...$('#ini').children],i=sp.indexOf(e.target);if(i<0||G.state!=='entry')return; // touch: tap a letter to change it
+  ENT.i=i;const j=ABC.indexOf(ENT.c[i]);ENT.c[i]=ABC[(j+1)%ABC.length];drawIni()});$('#bIniOk').onclick=()=>{ENT.t0=0;commitEntry()};$('#bHsAgain').onclick=()=>startGame();$('#bHsTitle').onclick=toTitle;
 $('#credits').addEventListener('click',()=>{if(G.state==='credits')toTitle()});
 $('#bHost').onclick=()=>lobby('host');$('#bJoinO').onclick=()=>lobby('join');$('#bJoin').onclick=()=>tryJoin();
 $('#bResume').onclick=()=>togglePause();$('#bQuit').onclick=toTitle;
@@ -909,6 +937,7 @@ if(QS.has('loopback')){const q=new URLSearchParams(QS);q.delete('loopback');q.se
 const LB={mode:null,link:''};
 function lobby(mode){initAudio();netAbort();LB.mode=mode;setState('lobby');lbStatus('');
   $('#lbT').textContent=mode==='host'?'HOST ONLINE':'JOIN ONLINE';$('#lbHost').hidden=mode!=='host';$('#lbJoin').hidden=mode!=='join';
+  if(Mobile.touch)$('#lbYou').innerHTML=mode==='host'?'You fly <b style="color:var(--red)">RED</b>':'You fly <b style="color:var(--blue)">BLUE</b>';else
   $('#lbYou').innerHTML=mode==='host'?'You fly <b style="color:var(--red)">RED</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SPACE</kbd>'
                                      :'You fly <b style="color:var(--blue)">BLUE</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SPACE</kbd>';
   $('#lbFoot').innerHTML=mode==='host'?'<kbd>ESC</kbd> back':'<kbd>ENTER</kbd> join · <kbd>ESC</kbd> back';
