@@ -1,7 +1,7 @@
 /* Super Dogfight 2026: tilt steering (motion sensors) for phones and tablets.
-   Hold the phone sideways and turn it like a steering wheel. The angle used is the direction of gravity within the
-   screen's plane, so tilting the screen towards or away from you doesn't steer, and it works the same in
-   landscape-left and landscape-right (screen.orientation.angle). A neutral angle is captured when a match starts
+   Hold the phone sideways and turn it like a steering wheel, or tip it left/right if you hold it flat. The angle used
+   is how far gravity leans towards the screen's left or right edge (asin of that component), so it works for any
+   hold between upright and flat, and the same in landscape-left and landscape-right (screen.orientation.angle). A neutral angle is captured when a match starts
    and with the ◎ button. Deadzone, sensitivity (full turn at 35° ÷ sensitivity) and invert come from the settings.
    Needs HTTPS. iOS also needs DeviceOrientationEvent.requestPermission() from a tap. Without a sensor or permission
    the joystick is used. Plugs into dogfight-mobile.js as Mobile.steer. See CONTROLS.md. */
@@ -23,8 +23,8 @@ function onOrient(e){if(e.beta==null||e.gamma==null)return;
   const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180;
   const ux=-Math.cos(b)*Math.sin(g),uy=Math.sin(b);              // "up" (against gravity) in device x/y, from the W3C angle convention
   const t=scrAngle()*Math.PI/180,up=ux*Math.sin(t)+uy*Math.cos(t),right=ux*Math.cos(t)-uy*Math.sin(t);
-  if(Math.hypot(up,right)<.3)return;                               // screen almost flat: no reliable wheel angle, keep the last one
-  const a=Math.atan2(right,up)*180/Math.PI;                        // wheel turned anticlockwise (left) = positive (gravity swings towards screen-right)
+  const a=Math.asin(Math.max(-1,Math.min(1,right)))*180/Math.PI;  // left edge up / wheel anticlockwise = positive (= turn left)
+  G.n=(G.n||0)+1;G.ev={b:e.beta,g:e.gamma,up};
   G.raw=a;G.smooth=G.smooth==null?a:G.smooth+angN(a-G.smooth)*.35;  // light low-pass: ~40 ms at 60 Hz
   if(G.neutral==null)G.neutral=G.smooth;G.last=performance.now();
   if(G.state==='waiting'){G.state='on';document.body.classList.add('gyro');hint()}}
@@ -32,6 +32,8 @@ function turn(){if(G.state!=='on'||G.smooth==null||performance.now()-G.last>800)
   const d=angN(G.smooth-G.neutral),max=35/Math.max(.3,S.sens),dz=Math.max(0,S.dz);
   const m=Math.abs(d)<dz?0:Math.min(1,(Math.abs(d)-dz)/Math.max(1,max-dz));
   return(S.inv?-1:1)*Math.sign(d)*m}
+M.gyroInfo=()=>`TILT ${G.state}${G.err?' ('+G.err+')':''} · angle ${G.smooth==null?'–':G.smooth.toFixed(1)+'°'} · neutral ${G.neutral==null?'–':G.neutral.toFixed(1)+'°'} · screen ${scrAngle()}° · events ${G.n||0}`+
+  (G.ev?`\n     beta ${G.ev.b.toFixed(1)} · gamma ${G.ev.g.toFixed(1)} · secure ${window.isSecureContext} · setting ${S.steer} · sens ${S.sens} · dz ${S.dz}° · inv ${S.inv}`:`\n     secure ${window.isSecureContext} · setting ${S.steer}`);
 M.recenter=()=>{if(G.smooth!=null)G.neutral=G.smooth;Input.toast('STEERING CENTRED')};
 
 /* ── turning it on: permission (iOS), then wait for real sensor data ── */

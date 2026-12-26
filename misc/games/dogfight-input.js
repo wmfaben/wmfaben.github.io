@@ -116,7 +116,7 @@ const Input={
           document.body.appendChild(el)}el.style.display=on?'block':'none'},
       show(rows){if(!on||!el)return;const n=v=>(v>=0?'+':'')+v.toFixed(2);
         const pl=Input.pads();el.textContent=`INPUT · mode ${Input.mode} · pads ${pl.length?pl.map(p=>p.name+(p.slot!=null?'→P'+(p.slot+1):'')+(p.std?'':' (basic)')).join(', '):'none'}\n`+rows.map(r=>`${r.label.padEnd(4)} turn ${n(r.s.turn||0)} · throttle ${n(r.s.throttle||0)} · fire ${r.s.fire?'■':'□'} · ${r.s.src||'–'}`).join('\n')+
-          (pl.length?'\n\nRAW PADS\n'+Input.padRaw():'')}}})()
+          (pl.length?'\n\nRAW PADS\n'+Input.padRaw():'')+(window.Mobile&&Mobile.gyroInfo?'\n\n'+Mobile.gyroInfo():'')}}})()
 };
 window.Input=Input;
 })();

@@ -993,6 +993,7 @@ function frame(now,draw=true){const dt=Math.min(.1,Math.max(0,(now-last)/1000));
   else if(G.state==='scores'&&G.hsFrom!=='game'&&(G.hsT+=dt)>12)toTitle();
   if(draw)R.render(scene,cam)}
 /* input overlay (I): what each plane got last tick */
+if(QS.has('inputdebug'))Input.debug.toggle(); // ?inputdebug: the I overlay from the start (phones have no I key)
 function inputDebug(){if(!Input.debug.on)return;const L=G.lastIn||[];const me=NET.role==='guest'?1:0;
   Input.debug.show([0,1].map(i=>({label:NET.role&&!NET.lb?(i===me?'YOU':'THEM'):'P'+(i+1),s:L[i]||{src:NET.role==='guest'&&i===0?'(host decides)':'–'}})))}
 function loop(now){requestAnimationFrame(loop);frame(now)}
