@@ -70,6 +70,7 @@ kbd{font:11px 'Press Start 2P',monospace;background:#e9e6d8;color:#1b1840;paddin
 .btn{font:12px 'Press Start 2P',monospace;color:#fff;background:var(--c64);border:3px solid var(--c64l);padding:13px 18px;min-height:44px;cursor:pointer;box-shadow:4px 4px 0 #000}
 .btn:hover,.btn:focus-visible{background:var(--c64l);outline:none}
 .btn.go{background:#883932;border-color:#ff8a7a}.btn.go:hover{background:#b8524a}
+.btn.padfocus{outline:3px solid #ffe46b;outline-offset:4px;background:var(--c64l)}.btn.go.padfocus{background:#b8524a}
 .blink{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.25}}
 .foot{margin-top:16px;font-size:13px;color:#b9bce6;text-shadow:0 2px 0 #000}
 .touch{display:none;color:#ffe46b;font-size:14px;margin-top:8px}
@@ -121,7 +122,7 @@ body[data-s=entry] #entry,body[data-s=scores] #scores{display:flex}
 .hs td{padding:5px 12px}.hs td:first-child{text-align:right;opacity:.7}.hs td:last-child{text-align:right}
 .hs tr.me td{color:#fff!important;background:#ffffff1f;animation:blink 1s steps(2) infinite}
 </style>
-<section id="pause" class="screen"><div class="box"><h2 class="px">PAUSED</h2><p><kbd>ESC</kbd> resume · <kbd>Q</kbd> quit to title</p></div></section>
+<section id="pause" class="screen"><div class="box"><h2 class="px">PAUSED</h2><div class="btns"><button class="btn go" id="bResume" data-padfirst>RESUME</button><button class="btn" id="bQuit">QUIT TO TITLE</button></div><p class="foot"><kbd>ESC</kbd> resume · <kbd>Q</kbd> quit to title</p></div></section>
 <section id="over" class="screen"><div class="box">
   <h2 class="px" id="winT">PLAYER 1 WINS</h2>
   <p class="px" id="finalS">10 – 0</p>
@@ -231,7 +232,7 @@ body.netlost #leave{display:none}
 <section id="leave" class="screen"><div class="box">
   <h2 class="px">LEAVE MATCH?</h2>
   <p>The match keeps running while you decide.</p>
-  <div class="btns"><button class="btn go" id="bLeaveY">LEAVE</button><button class="btn" id="bLeaveN">STAY</button></div>
+  <div class="btns"><button class="btn go" id="bLeaveY">LEAVE</button><button class="btn" id="bLeaveN" data-padfirst>STAY</button></div>
   <p class="foot"><kbd>Y</kbd> / <kbd>ENTER</kbd> leave · <kbd>ESC</kbd> stay</p>
 </div></section>
 <section id="netlost" class="screen"><div class="box">
@@ -242,6 +243,7 @@ body.netlost #leave{display:none}
 </div></section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="dogfight-input.js"></script>
 <script src="dogfight-netcode.js"></script>
 <script src="dogfight-net.js"></script>
 <script>
@@ -616,8 +618,8 @@ function hitPlane(t,s,bl){t.state='fall';t.vx=Math.cos(t.a)*t.v*.8;t.vy=Math.sin
 function onEvent(e){switch(e.t){
   case 'shot':emit({x:e.x,y:e.y,z:.6,life:.05,s0:rnd(1.4,2.2),s1:.6,c0:0xfff0b0,add:true});
     if(Math.random()<.35)emit({x:e.x,y:e.y,z:.2,vx:e.v*Math.cos(e.pa)*.4,vy:1.5,life:.6,s0:.5,s1:1.8,c0:0xd8d4cc,a:.25,drag:3});SFX.gun(e.x);break;
-  case 'hit':for(let i=0;i<14;i++){const a=rnd(0,6.28);emit({x:e.x,y:e.y,vx:Math.cos(a)*14,vy:Math.sin(a)*14,life:.35,s0:.8,s1:.2,c0:0xffffff,c1:0xffa000,add:true})}SFX.hit(e.x);break;
-  case 'kill':explode(e.x,e.y,COL[e.id].body,e.big);if(e.ground)burns.push({x:e.x,t:4,k:0});break;
+  case 'hit':padRumble(e.id,.45,120);for(let i=0;i<14;i++){const a=rnd(0,6.28);emit({x:e.x,y:e.y,vx:Math.cos(a)*14,vy:Math.sin(a)*14,life:.35,s0:.8,s1:.2,c0:0xffffff,c1:0xffa000,add:true})}SFX.hit(e.x);break;
+  case 'kill':padRumble(e.id,1,380);explode(e.x,e.y,COL[e.id].body,e.big);if(e.ground)burns.push({x:e.x,t:4,k:0});break;
   case 'crash':banner(`${NAME(e.id)} CRASHED`,'y');break;
   case 'score':G.score=e.score;if(e.pts!=null)G.pts=e.pts;hud();banner(e.kind==='crash'?`${NAME(1-e.id)} CRASHED`:`${NAME(e.id)} SCORES!`,e.id?'b':'r');SFX.point();
     if(e.add)flyText(`+${e.add}`,e.why,e.x,e.y);break;
@@ -631,11 +633,7 @@ function planeFx(dt){for(const p of P){p.fxT=(p.fxT||0)-dt;
   else if(p.state==='fly'){if(p.v<10&&Math.random()<.15)emit({x:p.x,y:p.y,life:.6,s0:1,s1:3,c0:0xffffff,a:.4});
     if(p.fxT<=0){p.fxT=.05;const c=Math.cos(p.a),s=Math.sin(p.a);emit({x:p.x-c*2.6,y:p.y-s*2.6,z:rnd(-.3,.3),life:.9,s0:.7,s1:2.4,c0:0xffffff,a:p.thr?.5:.28,drag:1})}}}}
 
-const KEYS=new Set();
-const CTRL=[{l:['KeyA'],r:['KeyD'],u:['KeyW'],d:['KeyS'],f:['Space','ShiftLeft']},{l:['ArrowLeft'],r:['ArrowRight'],u:['ArrowUp'],d:['ArrowDown'],f:['Enter','NumpadEnter','ShiftRight','Numpad0','ControlRight']}];
-const down=a=>a.some(k=>KEYS.has(k));
-const human1=id=>{const c=CTRL[id];return{l:down(c.l),r:down(c.r),u:down(c.u),d:down(c.d),f:down(c.f)}};
-const human=id=>{const a=human1(id);if(G.players===1){const b=human1(1);for(const k in a)a[k]=a[k]||b[k]}return a};
+const KEYS=Input.keys; // keyboard state lives in the input layer (dogfight-input.js)
 /* AI skill profiles. DEMO flies the title/credits duels; CPU is the 1-player opponent.
    wob: aim wander (rad) · react: seconds between re-aiming · cone/range: when it may fire · fireP: trigger chance per frame */
 const AI_DEMO={wob:.55,react:0,cone:.18,range:42,fireP:.35};
@@ -652,27 +650,28 @@ function upPlane(p,inp,dt){
   if(p.state==='dead'){p.rt-=dt;if(p.rt<=0&&G.winner<0)spawn(p);return}
   if(p.state==='fall'){p.vy-=22*dt;p.vx*=1-.3*dt;p.x=wrapX(p.x+p.vx*dt);p.y+=p.vy*dt;p.a-=p.spin*dt;p.roll+=dt*5;
     if(p.y<=.7)kill(p,true);return}
-  const turn=(inp.l?1:0)-(inp.r?1:0);
+  const turn=clamp(inp.turn||0,-1,1),thr=clamp(inp.throttle||0,-1,1);  // analog: −1..1 each
   p.a=angN(p.a+turn*2.9*dt);
-  const tg=inp.u?27:inp.d?11:17;
+  const tg=17+(thr>0?thr*10:thr*6);                                       // cruise 17 · full 27 · brake 11
   p.v=clamp(p.v+(tg-p.v)*.9*dt-Math.sin(p.a)*9*dt,6,32);
-  p.thr=!!inp.u;p.turn=turn;
+  p.thr=thr>.5;p.turn=turn;
   let sink=0;if(p.v<10){p.a=angN(p.a+angN(-Math.PI/2-p.a)*(10-p.v)*.4*dt);sink=(10-p.v)*1.5}
   p.x=wrapX(p.x+Math.cos(p.a)*p.v*dt);p.y+=Math.sin(p.a)*p.v*dt-sink*dt;
   if(p.y>TOP){p.y=TOP;if(Math.sin(p.a)>0)p.a=Math.cos(p.a)>=0?-.12:Math.PI+.12}
   p.bank+=(turn*.55-p.bank)*Math.min(1,6*dt);
   p.roll+=angN((Math.cos(p.a)>=0?0:Math.PI)-p.roll)*Math.min(1,5*dt);
   p.inv=Math.max(0,p.inv-dt);p.cool-=dt;
-  if(inp.f&&p.cool<=0)fire(p);
+  if(inp.fire&&p.cool<=0)fire(p);
   if(p.y<=1){const o=P[1-p.id];kill(p,false);ev('crash',{id:p.id});award(o.id,'crash',p.x,Math.max(p.y,3))}
 }
-/* ── input stage: one {l,r,u,d,f} per plane per tick, from keyboard, AI (or, later, the network) ── */
-function gatherInputs(){const demo=G.state!=='play';
-  if(NET.role==='host'&&!demo)return[NET.lb?ai(P[0],P[1],AI_CPU):human1(0),performance.now()-NET.remoteT>250?{}:NET.remote]; // no input for 250 ms (tab hidden, packets lost): let go of the keys
-  return P.map(p=>demo?ai(p,P[1-p.id]):cpu(p.id)?ai(p,P[0],AI_CPU):human(p.id))}
+/* ── input stage: one {turn, throttle, fire} per plane per tick, from the input layer (keyboard, pads, touch),
+   the computer player or the network ── */
+function gatherInputs(){const demo=G.state!=='play',bits=Input.fromBits;
+  if(NET.role==='host'&&!demo)return[NET.lb?bits(ai(P[0],P[1],AI_CPU),'CPU'):Input.read(0),performance.now()-NET.remoteT>250?Input.idle('NETWORK (silent)'):NET.remote]; // no input for 250 ms (tab hidden, packets lost): let go of the keys
+  return P.map(p=>demo?bits(ai(p,P[1-p.id]),'DEMO'):cpu(p.id)?bits(ai(p,P[0],AI_CPU),'CPU'):Input.read(p.id))}
 /* ── one fixed simulation tick ── */
 const TICK=1/60;
-function tick(){const inputs=TEST.script?TEST.script(G.tick,P):gatherInputs();
+function tick(){const inputs=TEST.script?TEST.script(G.tick,P).map(o=>'turn' in o?o:Input.fromBits(o,'TEST')):gatherInputs();G.lastIn=inputs;
   for(const p of P)snapPrev(p);for(const b of BU)if(b.alive){b.ox=b.x;b.oy=b.y}
   G.time+=TICK;G.tick++;step(TICK,inputs);
   const evs=EV.splice(0);for(const e of evs)onEvent(e);if(NET.role==='host')hostTick(evs);planeFx(TICK);upParticles(TICK);upDebris(TICK);upBurns(TICK);
@@ -704,10 +703,10 @@ function sync(dt,k=1){const rt=G.time-(1-k)*TICK; // k: how far we are between t
 /* ================= SCREENS ================= */
 function setState(s){G.state=s;document.body.dataset.s=s;document.body.classList.toggle('paused',false);G.paused=false}
 function resetWorld(){BU.forEach(b=>{b.alive=false;b.m.visible=false});P.forEach(spawn);burns.length=0}
-function toTitle(){G.idle=0;G.frozen=false;document.body.classList.remove('leaving','netlost');lockField(false);newMatch((Math.random()*2**31)|0);setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
+function toTitle(){G.idle=0;Input.mode='solo';G.frozen=false;document.body.classList.remove('leaving','netlost');lockField(false);newMatch((Math.random()*2**31)|0);setState('title');G.winner=-1;resetWorld();playSong('title');musicLevel(.9)}
 /* a new match: seed the logic's random numbers and the clouds, restart the match clock */
 function newMatch(seed){G.seed=seed;SR=prng(seed);G.tick0=G.tick;seedClouds(seed)}
-function startGame(n){if(n===1||n===2)G.players=n;lockField(true);newMatch((Math.random()*2**31)|0);$('#n2').textContent=G.players===1?'CPU':'P2';initAudio();setState('play');G.score=[0,0];G.shots=G.hits=0;G.matchT=0;G.pts=0;G.streak=0;G.lastPt=0;G.winner=-1;hud();resetWorld();P.forEach(p=>p.inv=2.2);playSong('battle');musicLevel(.55);SFX.start();banner('GET READY','y');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
+function startGame(n){if(n===1||n===2)G.players=n;Input.mode=G.players===2&&!NET.role?'duo':'solo';lockField(true);newMatch((Math.random()*2**31)|0);$('#n2').textContent=G.players===1?'CPU':'P2';initAudio();setState('play');G.score=[0,0];G.shots=G.hits=0;G.matchT=0;G.pts=0;G.streak=0;G.lastPt=0;G.winner=-1;hud();resetWorld();P.forEach(p=>p.inv=2.2);playSong('battle');musicLevel(.55);SFX.start();banner('GET READY','y');setTimeout(()=>{if(G.state==='play'&&G.score[0]+G.score[1]===0)banner('FIGHT!','y')},1500)}
 function showOver(){const w=G.winner;G.winner=-1;P.forEach(p=>{if(p.state==='dead')spawn(p)});playSong('credits');musicLevel(.85);SFX.win();
   const f=G.players===1?finalScore(w):null;
   if(f&&hsQualifies(f.total)){showEntry(f);return}
@@ -751,11 +750,48 @@ function showScores(from,hl=-1){G.hsFrom=from;G.hsT=0;
   setState('scores')}
 function toCredits(){initAudio();lockField(false);setState('credits');const r=$('#roll');r.style.animation='none';void r.offsetWidth;r.style.animation='';playSong('credits');musicLevel(.9)}
 $('#roll').addEventListener('animationend',()=>{if(G.state==='credits')toTitle()});
+/* gamepads: rumble the pad of whoever got hit (only local humans), Start = Esc in a match */
+function padRumble(planeId,strong,ms){let slot=null;
+  if(NET.role&&!NET.lb)slot=planeId===(NET.role==='guest'?1:0)?0:null;else if(G.players===1)slot=planeId===0?0:null;else slot=planeId;
+  if(slot!=null)Input.rumble(slot,strong,ms)}
+Input.onPad=(btn)=>{if(btn!=='start'||G.state!=='play')return;
+  if(document.body.classList.contains('netlost'))return;
+  if(NET.role)document.body.classList.toggle('leaving');else togglePause()};
+/* gamepad menus: a focus ring over the buttons of whatever is on top; B acts like Esc everywhere */
+let navFocus=null;
+function navLayer(){const c=document.body.classList;
+  if(c.contains('netlost'))return $('#netlost');if(c.contains('leaving'))return $('#leave');
+  if(G.state==='play')return G.paused?$('#pause'):null;
+  return{title:$('#title'),over:$('#over'),scores:$('#scores'),entry:$('#entry'),lobby:$('#lobby'),credits:$('#credits')}[G.state]||null}
+const navBtns=L=>[...L.querySelectorAll('.btn')].filter(b=>!b.hidden&&b.getClientRects().length);
+function navSet(b){if(navFocus)navFocus.classList.remove('padfocus');navFocus=b;if(b){b.classList.add('padfocus');b.focus({preventScroll:true})}}
+function navMove(dir,list){const r=navFocus.getBoundingClientRect(),cx=r.x+r.width/2,cy=r.y+r.height/2;let best=null,bd=1e9;
+  for(const b of list){if(b===navFocus)continue;const q=b.getBoundingClientRect(),dx=q.x+q.width/2-cx,dy=q.y+q.height/2-cy;
+    const along=dir==='left'?-dx:dir==='right'?dx:dir==='up'?-dy:dy,across=dir==='left'||dir==='right'?Math.abs(dy):Math.abs(dx);
+    if(along<=4)continue;const d=along+across*2;if(d<bd){bd=d;best=b}}
+  if(!best){const i=list.indexOf(navFocus),n=list.length;best=list[(i+(dir==='left'||dir==='up'?n-1:1))%n]} // wrap around
+  navSet(best)}
+const synthKey=code=>dispatchEvent(new KeyboardEvent('keydown',{code,key:code,bubbles:true}));
+function padCode(a){const i=$('#codeIn'),A=DogNet.ALPHA,N=DogNet.CODE_LEN;let v=DogNet.cleanCode(i.value).padEnd(N,'A'),c=LB.cur||0;
+  if(a==='up'||a==='down'){const j=A.indexOf(v[c]);v=v.slice(0,c)+A[(j+(a==='up'?1:A.length-1))%A.length]+v.slice(c+1)}
+  else if(a==='left')c=Math.max(0,c-1);else if(a==='right')c=Math.min(N-1,c+1);
+  else if(a==='confirm'||a==='start'){tryJoin(v);return}
+  LB.cur=c;i.value=v;i.focus();i.setSelectionRange(c,c+1)}
+Input.onNav=a=>{G.idle=0;initAudio();if(a==='start'&&G.state==='play')return; // Start in a match = pause / leave (Input.onPad)
+  const L=navLayer();if(!L)return;const dir=/^(up|down|left|right)$/.test(a);
+  if(G.state==='entry'){entryKey({up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',confirm:'Enter',start:'Enter',back:'Backspace'}[a]);return}
+  if(G.state==='lobby'&&LB.mode==='join'&&!$('#codeIn').disabled&&a!=='back'){padCode(a);return}
+  if(a==='back'){synthKey('Escape');return}
+  const list=navBtns(L);
+  if(!list.length){if(!dir)synthKey('Enter');return}                    // credits, high-score list: any button goes on
+  if(!navFocus||!list.includes(navFocus)){const first=list.find(b=>b.hasAttribute('data-padfirst'))||list[0];
+    if(dir){navSet(first);return}navSet(first)}
+  if(dir)navMove(a,list);else navFocus.click()};
 function togglePause(){G.paused=!G.paused;document.body.classList.toggle('paused',G.paused)}
 
 addEventListener('keydown',e=>{
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.code))e.preventDefault();
-  KEYS.add(e.code);initAudio();if(e.repeat)return;const k=e.code,s=G.state;
+  initAudio();if(e.repeat)return;const k=e.code,s=G.state;if(e.isTrusted&&navFocus)navSet(null);
   G.idle=0;
   if(s==='entry'){if(e.metaKey||e.ctrlKey||e.altKey||k==='Tab')return;e.preventDefault();entryKey(k);return}
   if(s==='lobby'){lobbyKey(k);return}                       // letters are typed into the code field, not shortcuts
@@ -764,6 +800,7 @@ addEventListener('keydown',e=>{
   if(document.body.classList.contains('leaving')){if(ok||k==='KeyY')netLeave();else if(k==='Escape')document.body.classList.remove('leaving');return}
   if(k==='KeyM'){toggleMusic();return}
   if(k==='KeyN'){if(NET.dbg)NET.dbg.toggle();return}
+  if(k==='KeyI'){Input.debug.toggle();return}
   if(NET.role){                                              // online: no pause; Esc asks before leaving
     if(s==='play'||s==='over'){if(k==='Escape'||k==='KeyQ'||k==='KeyP')document.body.classList.add('leaving');else if(s==='over'&&(ok||k==='Space'))netRematch()}
     return}
@@ -774,13 +811,13 @@ addEventListener('keydown',e=>{
   else if(s==='scores'){if(G.hsFrom==='game'){if(pick)startGame(pick);else if(k==='Space'||k==='Enter'||k==='NumpadEnter')startGame();else if(k==='Escape')toTitle()}else if(pick)startGame(pick);else toTitle()}
   else if(s==='credits')toTitle();
 });
-addEventListener('keyup',e=>KEYS.delete(e.code));
 addEventListener('blur',()=>{KEYS.clear();if(G.state==='play'&&!G.paused&&!TEST.on&&!NET.role)togglePause()});
 addEventListener('pointerdown',()=>{G.idle=0;initAudio()});
 $('#b1P').onclick=()=>startGame(1);$('#b2P').onclick=()=>startGame(2);$('#bCred').onclick=toCredits;$('#bAgain').onclick=()=>NET.role?netRematch():startGame();$('#bOverCred').onclick=toCredits;$('#bOverTitle').onclick=()=>NET.role?netLeave():toTitle();
 $('#bHS').onclick=()=>showScores('title');$('#bIniOk').onclick=()=>{ENT.t0=0;commitEntry()};$('#bHsAgain').onclick=()=>startGame();$('#bHsTitle').onclick=toTitle;
 $('#credits').addEventListener('click',()=>{if(G.state==='credits')toTitle()});
 $('#bHost').onclick=()=>lobby('host');$('#bJoinO').onclick=()=>lobby('join');$('#bJoin').onclick=()=>tryJoin();
+$('#bResume').onclick=()=>togglePause();$('#bQuit').onclick=toTitle;
 $('#bLeaveY').onclick=()=>netLeave();$('#bLeaveN').onclick=()=>document.body.classList.remove('leaving');$('#bNlMenu').onclick=toTitle;
 $('#bCopy').onclick=()=>{const done=()=>lbStatus('LINK COPIED · WAITING FOR PLAYER 2…','blink');
   if(navigator.clipboard)navigator.clipboard.writeText(LB.link).then(done,()=>getSelection().selectAllChildren($('#lbLink')));else getSelection().selectAllChildren($('#lbLink'))};
@@ -801,7 +838,7 @@ const matchTick=()=>G.tick-G.tick0;
 function hostStart(){NET.match=(NET.match+1)&255;NET.shots=[];NET.rseq=null;NET.remote={};NET.ready=[false,false];document.body.classList.remove('leaving');startGame(2);if(!NET.lb)banner('YOU FLY RED','r');
   netSend('r',{t:'start',m:NET.match,seed:G.seed,hw:halfW,top:TOP})}
 function hostRecv(ch,d){
-  if(ch==='u'){const m=NetCode.decodeInput(d);if(m&&(NET.rseq===null||NetCode.seqNewer(m.seq,NET.rseq))){NET.rseq=m.seq;NET.remote=m.inp;NET.remoteT=performance.now();NET.inRate.n++}return}
+  if(ch==='u'){const m=NetCode.decodeInput(d);if(m&&(NET.rseq===null||NetCode.seqNewer(m.seq,NET.rseq))){NET.rseq=m.seq;NET.remote=Object.assign(m.inp,{src:'NETWORK'});NET.remoteT=performance.now();NET.inRate.n++}return}
   if(d.t==='hello'){if(G.state!=='play')hostStart()}
   else if(d.t==='rematch'){if(G.state==='over'){NET.ready[1]=true;overNet();hostReadyCheck()}}
   else if(d.t==='ping')netSend('r',{t:'pong',c:d.c})}
@@ -829,7 +866,7 @@ function guestRecv(ch,d){
   else if(NET_EVENTS.has(d.t)&&d.m===NET.match)NET.evq.push(d)}
 function guestFrame(now,dt){G.time+=dt;
   // our input, every tick
-  NET.inAcc=Math.min(NET.inAcc+dt,.1);while(NET.inAcc>=TICK){NET.inAcc-=TICK;netSend('u',NetCode.encodeInput(NET.inSeq++,G.state==='play'?human1(0):{}))}
+  NET.inAcc=Math.min(NET.inAcc+dt,.1);while(NET.inAcc>=TICK){NET.inAcc-=TICK;const st=G.state==='play'?Input.read(0):Input.idle();G.lastIn=[null,st];netSend('u',NetCode.encodeInput(NET.inSeq++,st))}
   if(now-NET.pingT>1000){NET.pingT=now;netSend('r',{t:'ping',c:now})}
   const buf=NET.buf,rt=buf&&buf.renderTick(now),sm=rt!=null&&buf.sample(rt);
   if(sm){const{a,b,k}=sm;G.tick=Math.max(0,rt);
@@ -919,12 +956,16 @@ initAudio();musicLabel(); // starts at once where the browser allows autoplay; o
 /* ── main loop: game logic at a fixed 60 ticks/s, drawing at the display's rate ── */
 let last=performance.now(),acc=0;
 function frame(now,draw=true){const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now; // after a stall, catch up at most 0.1 s
+  Input.poll();                                                    // gamepads: read once per frame
   if(NET.role==='guest'){guestFrame(now,dt);sync(dt,1)}
   else if(!G.frozen&&!(G.state==='play'&&G.paused)){acc+=dt;let n=0;while(acc>=TICK&&n<6){tick();acc-=TICK;n++}if(n===6)acc=0;sync(dt,acc/TICK)}
-  if(NET.role)netDebug(now);netInd(now);
+  if(NET.role)netDebug(now);netInd(now);inputDebug();
   if(G.state==='title'&&(G.idle=(G.idle||0)+dt)>25)showScores('attract');
   else if(G.state==='scores'&&G.hsFrom!=='game'&&(G.hsT+=dt)>12)toTitle();
   if(draw)R.render(scene,cam)}
+/* input overlay (I): what each plane got last tick */
+function inputDebug(){if(!Input.debug.on)return;const L=G.lastIn||[];const me=NET.role==='guest'?1:0;
+  Input.debug.show([0,1].map(i=>({label:NET.role&&!NET.lb?(i===me?'YOU':'THEM'):'P'+(i+1),s:L[i]||{src:NET.role==='guest'&&i===0?'(host decides)':'–'}})))}
 function loop(now){requestAnimationFrame(loop);frame(now)}
 /* ?test: a hook for automated checks. The page doesn't run its own loop; the test drives frame() and can script inputs per tick. */
 if(TEST.on)window.SDF_TEST={frame:(t,draw=false)=>frame(t,draw),start:n=>startGame(n),script:f=>{TEST.script=f},onTick:f=>{TEST.onTick=f},

@@ -100,7 +100,7 @@ function session(role,cb,code){
 window.DogNet={
   host:cb=>session('host',cb),
   join:(code,cb)=>session('guest',cb,cleanCode(code)),
-  cleanCode,validCode,CODE_LEN,
+  cleanCode,validCode,CODE_LEN,ALPHA,
   joinLink:code=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('join',code);return u.toString()},
   ICE};
 })();

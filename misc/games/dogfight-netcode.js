@@ -37,11 +37,13 @@ function decodeSnap(buf){
     return s}catch(e){return null}}
 
 /* ── input: guest → host, unreliable, every tick (60 Hz) ──
-   4 B: type u8 · seq u16 · bits u8 (1 left · 2 right · 4 throttle up · 8 throttle down · 16 fire) */
-function encodeInput(seq,i){const buf=new ArrayBuffer(4),d=new DataView(buf);d.setUint8(0,MSG.INPUT);d.setUint16(1,seq&65535);
-  d.setUint8(3,(i.l?1:0)|(i.r?2:0)|(i.u?4:0)|(i.d?8:0)|(i.f?16:0));return buf}
-function decodeInput(buf){try{const d=new DataView(buf);if(d.getUint8(0)!==MSG.INPUT)return null;const b=d.getUint8(3);
-  return{seq:d.getUint16(1),inp:{l:!!(b&1),r:!!(b&2),u:!!(b&4),d:!!(b&8),f:!!(b&16)}}}catch(e){return null}}
+   6 B: type u8 · seq u16 · turn i8 (×127, + = left) · throttle i8 (×127, −1 brake · 0 cruise · +1 full) · bits u8 (1 fire)
+   Keyboard values (−1, 0, 1) survive the ×127 round trip exactly. */
+const q127=v=>Math.max(-127,Math.min(127,Math.round((+v||0)*127)));
+function encodeInput(seq,i){const buf=new ArrayBuffer(6),d=new DataView(buf);d.setUint8(0,MSG.INPUT);d.setUint16(1,seq&65535);
+  d.setInt8(3,q127(i.turn));d.setInt8(4,q127(i.throttle));d.setUint8(5,i.fire?1:0);return buf}
+function decodeInput(buf){try{const d=new DataView(buf);if(d.byteLength<6||d.getUint8(0)!==MSG.INPUT)return null;
+  return{seq:d.getUint16(1),inp:{turn:d.getInt8(3)/127,throttle:d.getInt8(4)/127,fire:!!(d.getUint8(5)&1)}}}catch(e){return null}}
 const msgType=buf=>{try{return new DataView(buf).getUint8(0)}catch(e){return 0}};
 
 /* ── snapshot buffer on the guest ──

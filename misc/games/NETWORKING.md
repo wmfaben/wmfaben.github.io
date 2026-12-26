@@ -24,9 +24,9 @@ PeerJS 1.5.5 is pinned and loaded from jsDelivr with a subresource-integrity has
 ```
  HOST (plane 1, red)                                   GUEST (plane 2, blue)
  ───────────────────                                   ─────────────────────
- runs the game at 60 ticks/s                           sends its keys every tick ──┐
+ runs the game at 60 ticks/s                           sends its input every tick ─┐
  plane 1 ← own keys (WASD + Space)                                                  │
- plane 2 ← guest's latest input  ◄──────── input, 4 B, 60/s, unreliable ───────────┘
+ plane 2 ← guest's latest input  ◄──────── input, 6 B, 60/s, unreliable ───────────┘
  │
  ├─ every 2nd tick ── snapshot, ~30–90 B, 30/s, unreliable ──►  snapshot buffer
  │                                                              renders ~100 ms in the past,
@@ -85,8 +85,11 @@ shots    1 B   count u8 (max 40)
 ### Input (guest → host, `'u'`, every tick = 60 Hz)
 
 ```
-4 B   type u8 = 2 · seq u16 · keys u8 (1 left · 2 right · 4 throttle up · 8 throttle down · 16 fire)
+6 B   type u8 = 2 · seq u16 · turn i8 (×127, + = left) · throttle i8 (×127: −1 brake · 0 cruise · +1 full) · bits u8 (1 fire)
 ```
+
+- This is the input layer's state (see CONTROLS.md), so analog pads and tilt steering cross the network unchanged.
+- Keyboard values (−1, 0, +1) survive the ×127 round trip exactly.
 
 - The host keeps only the newest input. It compares `seq` with wrap-around and drops anything older.
 - If no input arrives for 250 ms (guest tab hidden, packets lost), the host treats plane 2's keys as released.
@@ -189,7 +192,7 @@ With any URL set, it is added to the ICE servers after STUN. WebRTC uses TURN on
 ## Bandwidth
 
 - **Snapshots, host → guest:** 30/s × ~30–90 B, roughly 3.5–5 KB/s including packet overhead (IP, UDP, DTLS and SCTP headers add ~85 B per packet).
-- **Inputs, guest → host:** 60/s × 4 B, roughly 5 KB/s with overhead. The overhead dominates here.
+- **Inputs, guest → host:** 60/s × 6 B, roughly 5 KB/s with overhead. The overhead dominates here.
 - **Events and heartbeat:** negligible.
 
 ## Testing and debugging
