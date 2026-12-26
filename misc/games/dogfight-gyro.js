@@ -14,6 +14,8 @@ const S=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 M.settings=S;M.saveSettings=save;
 const angN=d=>((d+180)%360+360)%360-180;
+/* VERSION '2026-12-26.1' (bump in every dogfight file together; shown on the start screen) */
+M.GYRO_VERSION='2026-12-26.1';
 const G={state:'off',raw:null,smooth:null,neutral:null,last:0,err:''};  // state: off · asking · waiting · on · failed
 M.gyro=G;
 

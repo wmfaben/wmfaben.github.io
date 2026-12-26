@@ -121,5 +121,6 @@ function debugPanel(){
   document.body.appendChild(el);let on=false;
   return{get on(){return on},toggle(v){on=v==null?!on:v;el.style.display=on?'block':'none'},set(lines){if(on)el.textContent=lines.join('\n')}}}
 
-window.NetCode={MSG,msgType,encodeSnap,decodeSnap,encodeInput,decodeInput,seqNewer,SnapBuffer,NetSim,params,loopbackLink,debugPanel};
+/* VERSION '2026-12-26.1' (bump in every dogfight file together; shown on the start screen) */
+window.NetCode={VERSION:'2026-12-26.1',MSG,msgType,encodeSnap,decodeSnap,encodeInput,decodeInput,seqNewer,SnapBuffer,NetSim,params,loopbackLink,debugPanel};
 })();

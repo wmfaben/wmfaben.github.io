@@ -118,5 +118,6 @@ const Input={
         const pl=Input.pads();el.textContent=`INPUT · mode ${Input.mode} · pads ${pl.length?pl.map(p=>p.name+(p.slot!=null?'→P'+(p.slot+1):'')+(p.std?'':' (basic)')).join(', '):'none'}\n`+rows.map(r=>`${r.label.padEnd(4)} turn ${n(r.s.turn||0)} · throttle ${n(r.s.throttle||0)} · fire ${r.s.fire?'■':'□'} · ${r.s.src||'–'}`).join('\n')+
           (pl.length?'\n\nRAW PADS\n'+Input.padRaw():'')+(window.Mobile&&Mobile.gyroInfo?'\n\n'+Mobile.gyroInfo():'')}}})()
 };
+Input.VERSION='2026-12-26.1'; /* VERSION '2026-12-26.1' (bump in every dogfight file together; shown on the start screen) */
 window.Input=Input;
 })();

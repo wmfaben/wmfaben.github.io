@@ -97,7 +97,8 @@ function session(role,cb,code){
   },e=>fail('CANNOT LOAD ONLINE MODULE (OFFLINE?)'));
   return S}
 
-window.DogNet={
+/* VERSION '2026-12-26.1' (bump in every dogfight file together; shown on the start screen) */
+window.DogNet={VERSION:'2026-12-26.1',
   host:cb=>session('host',cb),
   join:(code,cb)=>session('guest',cb,cleanCode(code)),
   cleanCode,validCode,CODE_LEN,ALPHA,

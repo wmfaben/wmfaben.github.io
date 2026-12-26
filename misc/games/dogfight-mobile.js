@@ -9,7 +9,8 @@
 const QS=new URLSearchParams(location.search);
 const TOUCH=QS.has('touch')||matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&!matchMedia('(pointer:fine)').matches);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const M={touch:TOUCH,turn:0,throttle:0,fire:false,steer:null};  // steer: optional {turn} provider (gyro, step 5) that replaces the stick
+/* VERSION '2026-12-26.1' (bump in every dogfight file together; shown on the start screen) */
+const M={VERSION:'2026-12-26.1',touch:TOUCH,turn:0,throttle:0,fire:false,steer:null};  // steer: optional {turn} provider (gyro, step 5) that replaces the stick
 window.Mobile=M;
 if(!TOUCH)return;
 
